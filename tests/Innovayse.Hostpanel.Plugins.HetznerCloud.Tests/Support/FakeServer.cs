@@ -24,7 +24,9 @@ internal sealed class FakeServer
     /// <summary>Gets or sets a value indicating whether the server is protected against deletion.</summary>
     public bool DeleteProtected { get; set; }
 
-    /// <summary>Gets or sets a value indicating whether another action holds the server, so every change answers locked.</summary>
+    /// <summary>
+    /// Gets or sets a value indicating whether another action holds the server, so every change answers locked.
+    /// </summary>
     public bool Locked { get; set; }
 
     /// <summary>Gets or sets the user data the server was created with, or <see langword="null"/>.</summary>

@@ -6,13 +6,18 @@ using Innovayse.Hostpanel.Plugins.HetznerCloud.Tests.Support;
 
 namespace Innovayse.Hostpanel.Plugins.HetznerCloud.Tests.Application;
 
-/// <summary>Creating a server: what is sent, what is answered, how a repeat is recognised and what is refused.</summary>
+/// <summary>
+/// Creating a server: what is sent, what is answered, how a repeat is recognised and what is refused.
+/// </summary>
 public sealed class HetznerCreateTests
 {
     /// <summary>Gets the harness the test runs on.</summary>
     private ProviderHarness Harness { get; } = new();
 
-    /// <summary>A create sends the name, the plan, the image and the service label, waits for the actions and answers the generated password.</summary>
+    /// <summary>
+    /// A create sends the name, the plan, the image and the service label, waits for the actions and answers the
+    /// generated password.
+    /// </summary>
     [Fact]
     public async Task Create_NewServer_IsCreatedAndAnswersTheReferenceAddressesAndPassword()
     {
@@ -20,7 +25,8 @@ public sealed class HetznerCreateTests
 
         Assert.Equal(PanelOperationOutcome.Succeeded, result.Outcome);
         var server = Harness.Cloud.Find("web-0142")!;
-        Assert.Equal(server.Id.ToString(System.Globalization.CultureInfo.InvariantCulture), result.Value!.ProvisioningRef);
+        Assert.Equal(server.Id.ToString(System.Globalization.CultureInfo.InvariantCulture),
+            result.Value!.ProvisioningRef);
         Assert.StartsWith("192.0.2.", result.Value.IpAddress, StringComparison.Ordinal);
         Assert.Equal($"2001:db8:{server.Id}::1", result.Value.Ipv6Address);
         Assert.Equal(FakeHetznerCloud.GeneratedPassword, result.Value.GeneratedPassword);
@@ -28,10 +34,14 @@ public sealed class HetznerCreateTests
         Assert.Equal("ubuntu-24.04", server.Image);
         Assert.Equal("42", server.Labels["hostpanel-service"]);
         Assert.Equal(2, Harness.Clock.Pauses);
-        Assert.DoesNotContain(ProviderHarness.SamplePassword, Harness.Cloud.Requests.Single(request => request.Method == HttpMethod.Post).Body, StringComparison.Ordinal);
+        Assert.DoesNotContain(ProviderHarness.SamplePassword,
+            Harness.Cloud.Requests.Single(request => request.Method == HttpMethod.Post).Body, StringComparison.Ordinal);
     }
 
-    /// <summary>A server that holds the name with the label of the same service is the earlier attempt: no second server, no password.</summary>
+    /// <summary>
+    /// A server that holds the name with the label of the same service is the earlier attempt: no second server, no
+    /// password.
+    /// </summary>
     [Fact]
     public async Task Create_EarlierAttemptOfTheSameService_IsAlreadyApplied()
     {
@@ -40,12 +50,16 @@ public sealed class HetznerCreateTests
         var result = await Harness.Provider.CreateServerAsync(ProviderHarness.Create(), CancellationToken.None);
 
         Assert.Equal(PanelOperationOutcome.AlreadyApplied, result.Outcome);
-        Assert.Equal(earlier.Id.ToString(System.Globalization.CultureInfo.InvariantCulture), result.Value!.ProvisioningRef);
+        Assert.Equal(earlier.Id.ToString(System.Globalization.CultureInfo.InvariantCulture),
+            result.Value!.ProvisioningRef);
         Assert.Null(result.Value.GeneratedPassword);
         Assert.Equal(0, Harness.Cloud.Count(HttpMethod.Post, "servers"));
     }
 
-    /// <summary>A server of another service, or with no label, that holds the name is a stranger's: the name is refused and nothing is changed.</summary>
+    /// <summary>
+    /// A server of another service, or with no label, that holds the name is a stranger's: the name is refused and
+    /// nothing is changed.
+    /// </summary>
     /// <param name="serviceId">The service label of the stranger's server, or <see langword="null"/> for none.</param>
     [Theory]
     [InlineData(null)]
@@ -61,7 +75,9 @@ public sealed class HetznerCreateTests
         Assert.Equal(0, Harness.Cloud.Count(HttpMethod.Post, "servers"));
     }
 
-    /// <summary>A create that loses a race to the same service's own attempt answers the winner instead of a refusal.</summary>
+    /// <summary>
+    /// A create that loses a race to the same service's own attempt answers the winner instead of a refusal.
+    /// </summary>
     [Fact]
     public async Task Create_NameTakenByARacingAttempt_AnswersTheWinner()
     {
@@ -88,7 +104,8 @@ public sealed class HetznerCreateTests
     [Fact]
     public async Task Create_InvalidName_IsRefusedWithoutARequest()
     {
-        var result = await Harness.Provider.CreateServerAsync(ProviderHarness.Create(name: "Web_0142"), CancellationToken.None);
+        var result = await Harness.Provider.CreateServerAsync(ProviderHarness.Create(name: "Web_0142"),
+            CancellationToken.None);
 
         Assert.Equal(PanelRefusalReason.NameInvalid, result.Reason);
         Assert.Empty(Harness.Cloud.Requests);
@@ -101,7 +118,8 @@ public sealed class HetznerCreateTests
     [InlineData("cx11")]
     public async Task Create_UnknownPlan_IsRefusedWithPackageUnknown(string plan)
     {
-        var result = await Harness.Provider.CreateServerAsync(ProviderHarness.Create(plan: plan), CancellationToken.None);
+        var result = await Harness.Provider.CreateServerAsync(ProviderHarness.Create(plan: plan),
+            CancellationToken.None);
 
         Assert.Equal(PanelRefusalReason.PackageUnknown, result.Reason);
         Assert.Equal(0, Harness.Cloud.Count(HttpMethod.Post, "servers"));
@@ -114,7 +132,8 @@ public sealed class HetznerCreateTests
     [InlineData("ubuntu-18.04")]
     public async Task Create_UnknownImage_IsRefusedWithImageUnknown(string image)
     {
-        var result = await Harness.Provider.CreateServerAsync(ProviderHarness.Create(image: image), CancellationToken.None);
+        var result = await Harness.Provider.CreateServerAsync(ProviderHarness.Create(image: image),
+            CancellationToken.None);
 
         Assert.Equal(PanelRefusalReason.ImageUnknown, result.Reason);
         Assert.Equal(0, Harness.Cloud.Count(HttpMethod.Post, "servers"));
@@ -133,11 +152,14 @@ public sealed class HetznerCreateTests
         Assert.Equal(PanelRefusalReason.LimitReached, result.Reason);
     }
 
-    /// <summary>An SSH key is authorized for the root user through the first boot configuration, written as one quoted line.</summary>
+    /// <summary>
+    /// An SSH key is authorized for the root user through the first boot configuration, written as one quoted line.
+    /// </summary>
     [Fact]
     public async Task Create_WithSshKey_SendsItAsUserData()
     {
-        await Harness.Provider.CreateServerAsync(ProviderHarness.Create(sshKey: "ssh-ed25519 AAAAC3Example user@example.test"), CancellationToken.None);
+        await Harness.Provider.CreateServerAsync(
+            ProviderHarness.Create(sshKey: "ssh-ed25519 AAAAC3Example user@example.test"), CancellationToken.None);
 
         var userData = Harness.Cloud.Find("web-0142")!.UserData;
         Assert.NotNull(userData);
@@ -150,7 +172,8 @@ public sealed class HetznerCreateTests
     {
         await Harness.Provider.CreateServerAsync(ProviderHarness.Create(), CancellationToken.None);
 
-        using var body = JsonDocument.Parse(Harness.Cloud.Requests.Single(request => request.Method == HttpMethod.Post).Body);
+        using var body = JsonDocument.Parse(Harness.Cloud.Requests.Single(request
+            => request.Method == HttpMethod.Post).Body);
         Assert.False(body.RootElement.TryGetProperty("user_data", out _));
     }
 
@@ -158,18 +181,22 @@ public sealed class HetznerCreateTests
     [Fact]
     public async Task Create_MalformedSshKey_IsRefusedWithoutARequest()
     {
-        var result = await Harness.Provider.CreateServerAsync(ProviderHarness.Create(sshKey: "ssh-ed25519 AAAA\nruncmd: [x]"), CancellationToken.None);
+        var result = await Harness.Provider.CreateServerAsync(
+            ProviderHarness.Create(sshKey: "ssh-ed25519 AAAA\nruncmd: [x]"), CancellationToken.None);
 
         Assert.Equal(PanelRefusalReason.Other, result.Reason);
         Assert.Empty(Harness.Cloud.Requests);
     }
 
-    /// <summary>A create whose action ends in an error throws, so the host retries; the retry finds the server by its label.</summary>
+    /// <summary>
+    /// A create whose action ends in an error throws, so the host retries; the retry finds the server by its label.
+    /// </summary>
     [Fact]
     public async Task Create_ActionFails_ThrowsAndTheRetryFindsTheServer()
     {
         Harness.Cloud.ActionError = "action_failed";
-        await Assert.ThrowsAsync<HetznerApiException>(() => Harness.Provider.CreateServerAsync(ProviderHarness.Create(), CancellationToken.None));
+        await Assert.ThrowsAsync<HetznerApiException>(()
+            => Harness.Provider.CreateServerAsync(ProviderHarness.Create(), CancellationToken.None));
 
         Harness.Cloud.ActionError = null;
         var retry = await Harness.Provider.CreateServerAsync(ProviderHarness.Create(), CancellationToken.None);
@@ -184,8 +211,10 @@ public sealed class HetznerCreateTests
     {
         Harness.Cloud.ActionPolls = int.MaxValue;
 
-        await Assert.ThrowsAsync<HetznerApiException>(() => Harness.Provider.CreateServerAsync(ProviderHarness.Create(), CancellationToken.None));
+        await Assert.ThrowsAsync<HetznerApiException>(()
+            => Harness.Provider.CreateServerAsync(ProviderHarness.Create(), CancellationToken.None));
 
-        Assert.Equal(Innovayse.Hostpanel.Plugins.HetznerCloud.Infrastructure.Configuration.HetznerPolling.MaxAttempts, Harness.Clock.Pauses);
+        Assert.Equal(Innovayse.Hostpanel.Plugins.HetznerCloud.Infrastructure.Configuration.HetznerPolling.MaxAttempts,
+            Harness.Clock.Pauses);
     }
 }

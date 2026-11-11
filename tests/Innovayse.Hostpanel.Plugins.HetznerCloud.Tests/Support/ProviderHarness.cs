@@ -6,15 +6,20 @@ using Microsoft.Extensions.Configuration;
 namespace Innovayse.Hostpanel.Plugins.HetznerCloud.Tests.Support;
 
 /// <summary>
-/// The provider wired the way the host wires it, with the real classes and only the outside faked: a fake Hetzner Cloud behind
-/// a fake transport, a recording logger and a clock whose pauses take no time. It also builds the contexts the tests send.
+/// The provider wired the way the host wires it, with the real classes and only the outside faked: a fake Hetzner Cloud
+/// behind
+/// a fake transport, a recording logger and a clock whose pauses take no time. It also builds the contexts the tests
+/// send.
 /// </summary>
 internal sealed class ProviderHarness
 {
     /// <summary>The moment the stopped clock shows.</summary>
     public static readonly DateTimeOffset Now = new(2026, 11, 11, 9, 30, 0, TimeSpan.Zero);
 
-    /// <summary>The root password every sample create asks for; synthetic. The platform cannot set it and the plugin never sends it.</summary>
+    /// <summary>
+    /// The root password every sample create asks for; synthetic. The platform cannot set it and the plugin never sends
+    /// it.
+    /// </summary>
     public const string SamplePassword = "Sample-pass-9154";
 
     /// <summary>The host name of the saved server; synthetic.</summary>
@@ -67,7 +72,8 @@ internal sealed class ProviderHarness
     /// <returns>The context.</returns>
     public static PanelAccountContext On(FakeServer server)
     {
-        return new PanelAccountContext(Server(), Service(server.Id.ToString(System.Globalization.CultureInfo.InvariantCulture)));
+        return new PanelAccountContext(Server(),
+            Service(server.Id.ToString(System.Globalization.CultureInfo.InvariantCulture)));
     }
 
     /// <summary>Builds the context of an operation on a reference the platform does not hold.</summary>
@@ -83,7 +89,8 @@ internal sealed class ProviderHarness
     /// <param name="image">The image id.</param>
     /// <param name="sshKey">An SSH public key, or <see langword="null"/> for none.</param>
     /// <returns>The context.</returns>
-    public static VirtualServerCreateContext Create(string name = "web-0142", string plan = "cx22", string image = "ubuntu-24.04", string? sshKey = null)
+    public static VirtualServerCreateContext Create(string name = "web-0142", string plan = "cx22",
+        string image = "ubuntu-24.04", string? sshKey = null)
     {
         return new VirtualServerCreateContext(
             Server(),

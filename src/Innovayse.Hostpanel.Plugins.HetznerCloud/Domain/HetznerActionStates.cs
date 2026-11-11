@@ -15,7 +15,9 @@ public static class HetznerActionStates
     public const string Error = "error";
 
     /// <summary>Reads an action status word.</summary>
-    /// <param name="status">The <c>status</c> member of an action, or <see langword="null"/> when the answer had none.</param>
+    /// <param name="status">
+    /// The <c>status</c> member of an action, or <see langword="null"/> when the answer had none.
+    /// </param>
     /// <returns>The state; <see cref="HetznerActionState.Unknown"/> for a word the plugin does not know.</returns>
     public static HetznerActionState Parse(string? status)
     {

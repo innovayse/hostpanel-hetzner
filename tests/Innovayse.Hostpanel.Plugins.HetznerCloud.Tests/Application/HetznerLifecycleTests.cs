@@ -27,7 +27,8 @@ public sealed class HetznerLifecycleTests
     {
         var server = Harness.Cloud.AddServer("web-0142");
 
-        var result = await Harness.Provider.TerminateServerAsync(Terminate(server.Id.ToString(System.Globalization.CultureInfo.InvariantCulture)), CancellationToken.None);
+        var result = await Harness.Provider.TerminateServerAsync(
+            Terminate(server.Id.ToString(System.Globalization.CultureInfo.InvariantCulture)), CancellationToken.None);
 
         Assert.Equal(PanelOperationOutcome.Succeeded, result.Outcome);
         Assert.Empty(Harness.Cloud.Servers);
@@ -44,8 +45,13 @@ public sealed class HetznerLifecycleTests
         Assert.Equal(PanelOperationOutcome.AlreadyApplied, result.Outcome);
     }
 
-    /// <summary>A 404 that is not the platform's own not found answer never counts as a deleted server, because the server would go on being billed.</summary>
-    /// <param name="code">The error code of the 404, or <see langword="null"/> for a body that is not the platform's error.</param>
+    /// <summary>
+    /// A 404 that is not the platform's own not found answer never counts as a deleted server, because the server would
+    /// go on being billed.
+    /// </summary>
+    /// <param name="code">
+    /// The error code of the 404, or <see langword="null"/> for a body that is not the platform's error.
+    /// </param>
     [Theory]
     [InlineData(null)]
     [InlineData("route_not_found")]
@@ -56,7 +62,10 @@ public sealed class HetznerLifecycleTests
             ? new HttpResponseMessage(HttpStatusCode.NotFound) { Content = new StringContent("<html>not here</html>") }
             : FakeHetznerCloud.Error(HttpStatusCode.NotFound, code);
 
-        await Assert.ThrowsAsync<HetznerApiException>(() => Harness.Provider.TerminateServerAsync(Terminate(server.Id.ToString(System.Globalization.CultureInfo.InvariantCulture)), CancellationToken.None));
+        await Assert.ThrowsAsync<HetznerApiException>(()
+            => Harness.Provider.TerminateServerAsync(
+                Terminate(
+                server.Id.ToString(System.Globalization.CultureInfo.InvariantCulture)), CancellationToken.None));
 
         Assert.Single(Harness.Cloud.Servers);
     }
@@ -68,7 +77,8 @@ public sealed class HetznerLifecycleTests
         var server = Harness.Cloud.AddServer("web-0142");
         server.DeleteProtected = true;
 
-        var result = await Harness.Provider.TerminateServerAsync(Terminate(server.Id.ToString(System.Globalization.CultureInfo.InvariantCulture)), CancellationToken.None);
+        var result = await Harness.Provider.TerminateServerAsync(
+            Terminate(server.Id.ToString(System.Globalization.CultureInfo.InvariantCulture)), CancellationToken.None);
 
         Assert.Equal(PanelOperationOutcome.Refused, result.Outcome);
         Assert.Equal(PanelRefusalReason.Other, result.Reason);
@@ -82,10 +92,15 @@ public sealed class HetznerLifecycleTests
         var server = Harness.Cloud.AddServer("web-0142");
         server.Locked = true;
 
-        await Assert.ThrowsAsync<HetznerApiException>(() => Harness.Provider.TerminateServerAsync(Terminate(server.Id.ToString(System.Globalization.CultureInfo.InvariantCulture)), CancellationToken.None));
+        await Assert.ThrowsAsync<HetznerApiException>(()
+            => Harness.Provider.TerminateServerAsync(
+                Terminate(
+                server.Id.ToString(System.Globalization.CultureInfo.InvariantCulture)), CancellationToken.None));
     }
 
-    /// <summary>A terminate whose delete action fails throws, and the repeat answers AlreadyApplied once the server is gone.</summary>
+    /// <summary>
+    /// A terminate whose delete action fails throws, and the repeat answers AlreadyApplied once the server is gone.
+    /// </summary>
     [Fact]
     public async Task Terminate_DeleteActionFails_ThrowsAndTheRepeatIsAlreadyApplied()
     {
@@ -93,7 +108,8 @@ public sealed class HetznerLifecycleTests
         var reference = server.Id.ToString(System.Globalization.CultureInfo.InvariantCulture);
         Harness.Cloud.ActionError = "action_failed";
 
-        await Assert.ThrowsAsync<HetznerApiException>(() => Harness.Provider.TerminateServerAsync(Terminate(reference), CancellationToken.None));
+        await Assert.ThrowsAsync<HetznerApiException>(() => Harness.Provider.TerminateServerAsync(Terminate(reference),
+            CancellationToken.None));
         var repeat = await Harness.Provider.TerminateServerAsync(Terminate(reference), CancellationToken.None);
 
         Assert.Equal(PanelOperationOutcome.AlreadyApplied, repeat.Outcome);
@@ -106,21 +122,25 @@ public sealed class HetznerLifecycleTests
         var server = Harness.Cloud.AddServer("web-0142");
         var context = ProviderHarness.On(server);
 
-        var result = await Harness.Provider.RebuildServerAsync(new VirtualServerRebuildContext(context.Server, context.Service, "debian-12", ProviderHarness.SamplePassword), CancellationToken.None);
+        var result = await Harness.Provider.RebuildServerAsync(new VirtualServerRebuildContext(context.Server,
+            context.Service, "debian-12", ProviderHarness.SamplePassword), CancellationToken.None);
 
         Assert.Equal(PanelOperationOutcome.Succeeded, result.Outcome);
         Assert.Equal(FakeHetznerCloud.GeneratedPassword, result.Value!.GeneratedPassword);
         Assert.Equal("debian-12", server.Image);
     }
 
-    /// <summary>A rebuild from an image the platform does not offer is refused with ImageUnknown and erases nothing.</summary>
+    /// <summary>
+    /// A rebuild from an image the platform does not offer is refused with ImageUnknown and erases nothing.
+    /// </summary>
     [Fact]
     public async Task Rebuild_UnknownImage_IsRefusedWithImageUnknown()
     {
         var server = Harness.Cloud.AddServer("web-0142");
         var context = ProviderHarness.On(server);
 
-        var result = await Harness.Provider.RebuildServerAsync(new VirtualServerRebuildContext(context.Server, context.Service, "nope-1", "x"), CancellationToken.None);
+        var result = await Harness.Provider.RebuildServerAsync(new VirtualServerRebuildContext(context.Server,
+            context.Service, "nope-1", "x"), CancellationToken.None);
 
         Assert.Equal(PanelRefusalReason.ImageUnknown, result.Reason);
         Assert.Equal(0, Harness.Cloud.Count(HttpMethod.Post, $"servers/{server.Id}/actions/rebuild"));
@@ -133,37 +153,46 @@ public sealed class HetznerLifecycleTests
         var server = Harness.Cloud.AddServer("web-0142");
         var context = ProviderHarness.On(server);
 
-        var result = await Harness.Provider.ChangePlanAsync(new PanelChangePackageContext(context.Server, context.Service, new PanelPackage("cx32")), CancellationToken.None);
+        var result = await Harness.Provider.ChangePlanAsync(new PanelChangePackageContext(context.Server,
+            context.Service, new PanelPackage("cx32")), CancellationToken.None);
 
         Assert.Equal(PanelOperationOutcome.Succeeded, result.Outcome);
         Assert.Equal("cx32", server.TypeName);
         Assert.Equal(80, server.DiskGigabytes);
         Assert.Equal("running", server.Status);
-        Assert.Contains("\"upgrade_disk\":true", Harness.Cloud.Requests.Single(request => request.Path.EndsWith("/change_type", StringComparison.Ordinal)).Body, StringComparison.Ordinal);
+        Assert.Contains("\"upgrade_disk\":true",
+            Harness.Cloud.Requests.Single(request => request.Path.EndsWith("/change_type",
+            StringComparison.Ordinal)).Body, StringComparison.Ordinal);
     }
 
-    /// <summary>A plan the platform does not offer is refused with PackageUnknown and the server is not touched.</summary>
+    /// <summary>
+    /// A plan the platform does not offer is refused with PackageUnknown and the server is not touched.
+    /// </summary>
     [Fact]
     public async Task ChangePlan_UnknownPlan_IsRefusedWithPackageUnknown()
     {
         var server = Harness.Cloud.AddServer("web-0142");
         var context = ProviderHarness.On(server);
 
-        var result = await Harness.Provider.ChangePlanAsync(new PanelChangePackageContext(context.Server, context.Service, new PanelPackage("cx99")), CancellationToken.None);
+        var result = await Harness.Provider.ChangePlanAsync(new PanelChangePackageContext(context.Server,
+            context.Service, new PanelPackage("cx99")), CancellationToken.None);
 
         Assert.Equal(PanelRefusalReason.PackageUnknown, result.Reason);
         Assert.Equal("running", server.Status);
         Assert.Equal(0, Harness.Cloud.Count(HttpMethod.Post, $"servers/{server.Id}/actions/poweroff"));
     }
 
-    /// <summary>A plan with a smaller disk is refused, because a disk cannot shrink, and the server is not touched.</summary>
+    /// <summary>
+    /// A plan with a smaller disk is refused, because a disk cannot shrink, and the server is not touched.
+    /// </summary>
     [Fact]
     public async Task ChangePlan_SmallerDisk_IsRefused()
     {
         var server = Harness.Cloud.AddServer("web-0142", typeName: "cx32");
         var context = ProviderHarness.On(server);
 
-        var result = await Harness.Provider.ChangePlanAsync(new PanelChangePackageContext(context.Server, context.Service, new PanelPackage("cx22")), CancellationToken.None);
+        var result = await Harness.Provider.ChangePlanAsync(new PanelChangePackageContext(context.Server,
+            context.Service, new PanelPackage("cx22")), CancellationToken.None);
 
         Assert.Equal(PanelOperationOutcome.Refused, result.Outcome);
         Assert.Equal("cx32", server.TypeName);
@@ -177,11 +206,13 @@ public sealed class HetznerLifecycleTests
         var server = Harness.Cloud.AddServer("web-0142");
         var context = ProviderHarness.On(server);
 
-        var result = await Harness.Provider.ResetRootPasswordAsync(new PanelChangePasswordContext(context.Server, context.Service, "Chosen-pass-1234"), CancellationToken.None);
+        var result = await Harness.Provider.ResetRootPasswordAsync(new PanelChangePasswordContext(context.Server,
+            context.Service, "Chosen-pass-1234"), CancellationToken.None);
 
         Assert.Equal(PanelOperationOutcome.Succeeded, result.Outcome);
         Assert.Equal(FakeHetznerCloud.GeneratedPassword, result.Value!.GeneratedPassword);
-        Assert.DoesNotContain("Chosen-pass-1234", Harness.Cloud.Requests.Last(request => request.Method == HttpMethod.Post).Body, StringComparison.Ordinal);
+        Assert.DoesNotContain("Chosen-pass-1234",
+            Harness.Cloud.Requests.Last(request => request.Method == HttpMethod.Post).Body, StringComparison.Ordinal);
     }
 
     /// <summary>A password reset of a server that is off is refused.</summary>
@@ -191,7 +222,8 @@ public sealed class HetznerLifecycleTests
         var server = Harness.Cloud.AddServer("web-0142", "off");
         var context = ProviderHarness.On(server);
 
-        var result = await Harness.Provider.ResetRootPasswordAsync(new PanelChangePasswordContext(context.Server, context.Service, "x"), CancellationToken.None);
+        var result = await Harness.Provider.ResetRootPasswordAsync(new PanelChangePasswordContext(context.Server,
+            context.Service, "x"), CancellationToken.None);
 
         Assert.Equal(PanelRefusalReason.Other, result.Reason);
     }

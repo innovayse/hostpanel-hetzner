@@ -36,7 +36,9 @@ public sealed class HetznerUserDataTests
         Assert.False(HetznerUserData.IsValidKey("ssh-rsa " + new string('A', HetznerUserData.MaxKeyLength)));
     }
 
-    /// <summary>The key is written as one quoted string under the root user, so a quote in it cannot add a line.</summary>
+    /// <summary>
+    /// The key is written as one quoted string under the root user, so a quote in it cannot add a line.
+    /// </summary>
     [Fact]
     public void AuthorizeRootKey_WritesOneQuotedLine()
     {

@@ -12,10 +12,18 @@ namespace Innovayse.Hostpanel.Plugins.HetznerCloud.Domain;
 /// <param name="Labels">Every label the server carries.</param>
 /// <param name="Ipv4Address">The primary IPv4 address, or <see langword="null"/> when the server has none yet.</param>
 /// <param name="Ipv6Address">The primary IPv6 address, or <see langword="null"/> when the server has none yet.</param>
-/// <param name="MemoryBytes">The memory of the plan in bytes, or <see langword="null"/> when the platform does not say.</param>
-/// <param name="DiskBytes">The size of the primary disk in bytes, or <see langword="null"/> when the platform does not say.</param>
-/// <param name="OutgoingTrafficBytes">The outgoing traffic of the current period in bytes, or <see langword="null"/> when the platform does not say.</param>
-/// <param name="IncludedTrafficBytes">The outgoing traffic the plan includes in bytes, or <see langword="null"/> when the platform does not say.</param>
+/// <param name="MemoryBytes">
+/// The memory of the plan in bytes, or <see langword="null"/> when the platform does not say.
+/// </param>
+/// <param name="DiskBytes">
+/// The size of the primary disk in bytes, or <see langword="null"/> when the platform does not say.
+/// </param>
+/// <param name="OutgoingTrafficBytes">
+/// The outgoing traffic of the current period in bytes, or <see langword="null"/> when the platform does not say.
+/// </param>
+/// <param name="IncludedTrafficBytes">
+/// The outgoing traffic the plan includes in bytes, or <see langword="null"/> when the platform does not say.
+/// </param>
 public sealed record HetznerServer(
     long Id,
     string Name,
@@ -35,7 +43,9 @@ public sealed record HetznerServer(
     /// <summary>Gets a value indicating whether the host suspended the server.</summary>
     public bool IsSuspended => HetznerLabels.IsSuspended(Labels);
 
-    /// <summary>Gets the power state the host shows: suspended wins over the platform's status; a status in between has none.</summary>
+    /// <summary>
+    /// Gets the power state the host shows: suspended wins over the platform's status; a status in between has none.
+    /// </summary>
     public VirtualServerPowerState? PowerState
     {
         get
@@ -49,7 +59,10 @@ public sealed record HetznerServer(
             {
                 HetznerServerStatus.Running => VirtualServerPowerState.Running,
                 HetznerServerStatus.Off => VirtualServerPowerState.Stopped,
-                HetznerServerStatus.Initializing or HetznerServerStatus.Starting or HetznerServerStatus.Migrating or HetznerServerStatus.Rebuilding
+                HetznerServerStatus.Initializing
+                    or HetznerServerStatus.Starting
+                    or HetznerServerStatus.Migrating
+                    or HetznerServerStatus.Rebuilding
                     => VirtualServerPowerState.Provisioning,
                 _ => null,
             };

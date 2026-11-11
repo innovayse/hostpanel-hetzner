@@ -8,7 +8,9 @@ public static class HetznerSizes
 
     /// <summary>Converts a figure Hetzner Cloud reported to whole bytes.</summary>
     /// <param name="gigabytes">The figure, or <see langword="null"/> when the answer had none.</param>
-    /// <returns>The size in bytes, or <see langword="null"/> when there is no usable figure (missing, negative or too large).</returns>
+    /// <returns>
+    /// The size in bytes, or <see langword="null"/> when there is no usable figure (missing, negative or too large).
+    /// </returns>
     public static long? ToBytes(double? gigabytes)
     {
         if (gigabytes is not { } value || double.IsNaN(value) || value < 0 || value > long.MaxValue / BytesPerGigabyte)

@@ -5,8 +5,10 @@ using Innovayse.Hostpanel.Plugins.HetznerCloud.Domain;
 namespace Innovayse.Hostpanel.Plugins.HetznerCloud.Infrastructure.Configuration;
 
 /// <summary>
-/// Where one Hetzner Cloud API answers and the project token the plugin signs its requests with. The token goes only in the
-/// authorization header, never in an address, and never appears in <see cref="ToString"/>. The plugin sends a token over
+/// Where one Hetzner Cloud API answers and the project token the plugin signs its requests with. The token goes only in
+/// the
+/// authorization header, never in an address, and never appears in <see cref="ToString"/>. The plugin sends a token
+/// over
 /// HTTPS only: a server saved without SSL gets no endpoint, so the token can never travel in clear text.
 /// </summary>
 public sealed class HetznerEndpoint
@@ -30,11 +32,17 @@ public sealed class HetznerEndpoint
     public Uri BaseAddress { get; }
 
     /// <summary>Builds the endpoint of a server the host saved.</summary>
-    /// <param name="server">The server: host name, optional port, the SSL setting and the API token that holds the project token.</param>
-    /// <returns>The endpoint, or <see langword="null"/> when there is no token, the token holds a space or a control character, the server is not saved with SSL, or the host name or the port cannot be used.</returns>
+    /// <param name="server">
+    /// The server: host name, optional port, the SSL setting and the API token that holds the project token.
+    /// </param>
+    /// <returns>
+    /// The endpoint, or <see langword="null"/> when there is no token, the token holds a space or a control character,
+    /// the server is not saved with SSL, or the host name or the port cannot be used.
+    /// </returns>
     public static HetznerEndpoint? TryCreate(PanelServerConnection server)
     {
-        if (!server.UseSsl || string.IsNullOrWhiteSpace(server.ApiToken) || server.ApiToken.Any(character => char.IsWhiteSpace(character) || char.IsControl(character)))
+        if (!server.UseSsl || string.IsNullOrWhiteSpace(server.ApiToken)
+            || server.ApiToken.Any(character => char.IsWhiteSpace(character) || char.IsControl(character)))
         {
             return null;
         }

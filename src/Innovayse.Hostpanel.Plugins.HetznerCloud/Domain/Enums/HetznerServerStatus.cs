@@ -1,6 +1,9 @@
 namespace Innovayse.Hostpanel.Plugins.HetznerCloud.Domain.Enums;
 
-/// <summary>The status Hetzner Cloud reports for a server. The values start at 1; a status the plugin does not know is <see cref="Unknown"/>.</summary>
+/// <summary>
+/// The status Hetzner Cloud reports for a server. The values start at 1; a status the plugin does not know is
+/// <see cref="Unknown"/>.
+/// </summary>
 public enum HetznerServerStatus
 {
     /// <summary>The server is running.</summary>

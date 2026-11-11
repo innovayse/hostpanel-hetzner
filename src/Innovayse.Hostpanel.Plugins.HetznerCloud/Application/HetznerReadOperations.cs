@@ -11,7 +11,8 @@ using Innovayse.Hostpanel.Plugins.HetznerCloud.Domain.Exceptions;
 namespace Innovayse.Hostpanel.Plugins.HetznerCloud.Application;
 
 /// <summary>
-/// The reads: usage, console, the plan and image lists, the server listing and the connection test. None of them changes a
+/// The reads: usage, console, the plan and image lists, the server listing and the connection test. None of them
+/// changes a
 /// server, except that a console request opens a session, so a repeat is safe.
 /// </summary>
 internal sealed class HetznerReadOperations
@@ -27,15 +28,19 @@ internal sealed class HetznerReadOperations
     }
 
     /// <summary>
-    /// Reads the figures the platform reports for a server: the power state, the memory and disk the plan gives, and the
-    /// outgoing traffic of the current period with the amount the plan includes. The platform reports no memory or disk in
-    /// use and the processor load comes from a separate metrics call the plugin does not make, so those figures are absent.
+    /// Reads the figures the platform reports for a server: the power state, the memory and disk the plan gives, and
+    /// the
+    /// outgoing traffic of the current period with the amount the plan includes. The platform reports no memory or disk
+    /// in
+    /// use and the processor load comes from a separate metrics call the plugin does not make, so those figures are
+    /// absent.
     /// </summary>
     /// <param name="api">The client of the project.</param>
     /// <param name="service">The service and its server.</param>
     /// <param name="ct">Cancellation token.</param>
     /// <returns>The figures, or <c>NotFound</c>.</returns>
-    public async Task<ValueResult<VirtualServerUsage, PanelRefusalReason>> UsageAsync(IHetznerApi api, PanelService service, CancellationToken ct)
+    public async Task<ValueResult<VirtualServerUsage, PanelRefusalReason>> UsageAsync(IHetznerApi api,
+        PanelService service, CancellationToken ct)
     {
         var loaded = await HetznerServerAccess.LoadAsync(api, service, ct);
         if (loaded.Failure is { } missing)
@@ -61,8 +66,11 @@ internal sealed class HetznerReadOperations
     /// <param name="api">The client of the project.</param>
     /// <param name="service">The service and its server.</param>
     /// <param name="ct">Cancellation token.</param>
-    /// <returns>The console address, which is a secret, <c>AccessDenied</c> for a suspended server, or <c>NotFound</c>.</returns>
-    public async Task<ValueResult<VirtualServerConsole, PanelRefusalReason>> ConsoleAsync(IHetznerApi api, PanelService service, CancellationToken ct)
+    /// <returns>
+    /// The console address, which is a secret, <c>AccessDenied</c> for a suspended server, or <c>NotFound</c>.
+    /// </returns>
+    public async Task<ValueResult<VirtualServerConsole, PanelRefusalReason>> ConsoleAsync(IHetznerApi api,
+        PanelService service, CancellationToken ct)
     {
         var loaded = await HetznerServerAccess.LoadAsync(api, service, ct);
         if (loaded.Failure is { } missing)
@@ -79,18 +87,21 @@ internal sealed class HetznerReadOperations
         var console = await api.RequestConsoleAsync(server.Id, ct);
         return console.Failure is { } failure
             ? HetznerServerAccess.ValueFor<VirtualServerConsole>(failure)
-            : ValueResult<VirtualServerConsole, PanelRefusalReason>.Done(new VirtualServerConsole(console.Value.Url, null));
+            : ValueResult<VirtualServerConsole, PanelRefusalReason>.Done(new VirtualServerConsole(console.Value.Url,
+                null));
     }
 
     /// <summary>Lists the system images.</summary>
     /// <param name="api">The client of the project.</param>
     /// <param name="ct">Cancellation token.</param>
     /// <returns>Every image once, or a refusal.</returns>
-    public async Task<ValueResult<IReadOnlyList<VirtualServerImage>, PanelRefusalReason>> ListImagesAsync(IHetznerApi api, CancellationToken ct)
+    public async Task<ValueResult<IReadOnlyList<VirtualServerImage>, PanelRefusalReason>> ListImagesAsync(
+        IHetznerApi api, CancellationToken ct)
     {
         var images = await api.ListImagesAsync(ct);
         return images.Failure is { } failure
-            ? ValueResult<IReadOnlyList<VirtualServerImage>, PanelRefusalReason>.Refused(HetznerErrors.ToRefusal(failure))
+            ? ValueResult<IReadOnlyList<VirtualServerImage>, PanelRefusalReason>.Refused(
+                HetznerErrors.ToRefusal(failure))
             : ValueResult<IReadOnlyList<VirtualServerImage>, PanelRefusalReason>.Done(images.Value);
     }
 
@@ -98,16 +109,19 @@ internal sealed class HetznerReadOperations
     /// <param name="api">The client of the project.</param>
     /// <param name="ct">Cancellation token.</param>
     /// <returns>Every plan once, or a refusal.</returns>
-    public async Task<ValueResult<IReadOnlyList<VirtualServerPlan>, PanelRefusalReason>> ListPlansAsync(IHetznerApi api, CancellationToken ct)
+    public async Task<ValueResult<IReadOnlyList<VirtualServerPlan>, PanelRefusalReason>> ListPlansAsync(
+        IHetznerApi api, CancellationToken ct)
     {
         var plans = await api.ListPlansAsync(ct);
         return plans.Failure is { } failure
-            ? ValueResult<IReadOnlyList<VirtualServerPlan>, PanelRefusalReason>.Refused(HetznerErrors.ToRefusal(failure))
+            ? ValueResult<IReadOnlyList<VirtualServerPlan>, PanelRefusalReason>.Refused(
+                HetznerErrors.ToRefusal(failure))
             : ValueResult<IReadOnlyList<VirtualServerPlan>, PanelRefusalReason>.Done(plans.Value);
     }
 
     /// <summary>
-    /// Lists one page of the servers of the project, oldest first. The cursor is the number of the next page, so a listing
+    /// Lists one page of the servers of the project, oldest first. The cursor is the number of the next page, so a
+    /// listing
     /// that follows the cursors to the end sees every server that exists throughout the listing exactly once; a server
     /// deleted while the listing runs can make the following one move up a page and be missed.
     /// </summary>
@@ -119,7 +133,8 @@ internal sealed class HetznerReadOperations
     public async Task<PanelAccountListResult> ListServersAsync(IHetznerApi api, string? cursor, CancellationToken ct)
     {
         var page = HetznerPaging.FirstPage;
-        if (cursor is not null && (!int.TryParse(cursor, NumberStyles.None, CultureInfo.InvariantCulture, out page) || page < HetznerPaging.FirstPage))
+        if (cursor is not null && (!int.TryParse(cursor, NumberStyles.None, CultureInfo.InvariantCulture,
+            out page) || page < HetznerPaging.FirstPage))
         {
             throw new ArgumentException("The cursor is not one this plugin issued.", nameof(cursor));
         }
@@ -147,7 +162,10 @@ internal sealed class HetznerReadOperations
     /// </summary>
     /// <param name="api">The client of the project.</param>
     /// <param name="ct">Cancellation token.</param>
-    /// <returns><c>Connected</c> with the number of servers, <c>AuthenticationFailed</c> when the token is refused, <c>Unreachable</c> otherwise.</returns>
+    /// <returns>
+    /// <c>Connected</c> with the number of servers, <c>AuthenticationFailed</c> when the token is refused,
+    /// <c>Unreachable</c> otherwise.
+    /// </returns>
     public async Task<PanelConnectionTestResult> TestConnectionAsync(IHetznerApi api, CancellationToken ct)
     {
         try
@@ -156,11 +174,15 @@ internal sealed class HetznerReadOperations
             return listed.Failure switch
             {
                 null => PanelConnectionTestResult.Connected(null, listed.Value.TotalEntries),
-                HetznerFailure.AccessDenied => PanelConnectionTestResult.Failed(PanelConnectionOutcome.AuthenticationFailed),
+                HetznerFailure.AccessDenied
+                    => PanelConnectionTestResult.Failed(PanelConnectionOutcome.AuthenticationFailed),
                 _ => PanelConnectionTestResult.Failed(PanelConnectionOutcome.Unreachable),
             };
         }
-        catch (Exception exception) when ((exception is HttpRequestException or HetznerApiException or OperationCanceledException) && !ct.IsCancellationRequested)
+        catch (
+            Exception exception) when (
+            (exception is HttpRequestException or HetznerApiException or OperationCanceledException)
+            && !ct.IsCancellationRequested)
         {
             return PanelConnectionTestResult.Failed(PanelConnectionOutcome.Unreachable);
         }

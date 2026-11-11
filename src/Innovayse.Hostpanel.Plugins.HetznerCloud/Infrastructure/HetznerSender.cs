@@ -10,10 +10,14 @@ using Microsoft.Extensions.Logging;
 namespace Innovayse.Hostpanel.Plugins.HetznerCloud.Infrastructure;
 
 /// <summary>
-/// Sends one call on the client the host's transport provides and reads its answer. A success is the JSON the caller asked
-/// for. An error answer is decided from its HTTP status and its short code alone (<see cref="HetznerErrors.Classify"/>): a
-/// clear, final refusal comes back as a failure, everything else (a rate limit, a locked server, a server error, a body that
-/// is not the platform's JSON) is thrown. It logs the label of the call and the HTTP status, and nothing the platform said.
+/// Sends one call on the client the host's transport provides and reads its answer. A success is the JSON the caller
+/// asked
+/// for. An error answer is decided from its HTTP status and its short code alone
+/// (<see cref="HetznerErrors.Classify"/>): a
+/// clear, final refusal comes back as a failure, everything else (a rate limit, a locked server, a server error, a body
+/// that
+/// is not the platform's JSON) is thrown. It logs the label of the call and the HTTP status, and nothing the platform
+/// said.
 /// </summary>
 internal sealed class HetznerSender
 {
@@ -48,7 +52,9 @@ internal sealed class HetznerSender
     /// <param name="call">The call.</param>
     /// <param name="ct">Cancellation token.</param>
     /// <returns>The answer, or a clear, final refusal.</returns>
-    /// <exception cref="HetznerApiException">The platform answered something that leaves the outcome unknown.</exception>
+    /// <exception cref="HetznerApiException">
+    /// The platform answered something that leaves the outcome unknown.
+    /// </exception>
     public async Task<HetznerResult<TWire>> SendAsync<TWire>(HetznerCall call, CancellationToken ct)
         where TWire : class
     {
@@ -76,7 +82,8 @@ internal sealed class HetznerSender
         }
 
         var known = HetznerErrors.SafeCode(code);
-        throw new HetznerApiException(call.Operation, status, known is null ? "unexpected answer" : $"unexpected answer ({known})");
+        throw new HetznerApiException(call.Operation, status,
+            known is null ? "unexpected answer" : $"unexpected answer ({known})");
     }
 
     /// <summary>Reads the JSON of a successful answer.</summary>

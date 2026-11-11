@@ -6,7 +6,8 @@ using Innovayse.Hostpanel.Plugins.HetznerCloud.Domain.Exceptions;
 namespace Innovayse.Hostpanel.Plugins.HetznerCloud.Domain;
 
 /// <summary>
-/// Decides what an error answer of Hetzner Cloud means. The decision uses the HTTP status and the platform's short error
+/// Decides what an error answer of Hetzner Cloud means. The decision uses the HTTP status and the platform's short
+/// error
 /// <c>code</c> only, never its message text: the message can echo what the caller sent (a server name, an image), and a
 /// refusal read from such text could be forged by choosing the name. An answer that is not one of the clear, final
 /// refusals below is not classified, and the caller throws, so the host retries.
@@ -25,7 +26,9 @@ public static class HetznerErrors
     /// <summary>The code of an answer for a project that is at one of its limits.</summary>
     public const string LimitCode = "resource_limit_exceeded";
 
-    /// <summary>The code of an answer for a value that must be unique, for example a server name that is taken.</summary>
+    /// <summary>
+    /// The code of an answer for a value that must be unique, for example a server name that is taken.
+    /// </summary>
     public const string UniquenessCode = "uniqueness_error";
 
     /// <summary>The code of an answer for a resource that is protected against the change.</summary>
@@ -51,8 +54,13 @@ public static class HetznerErrors
 
     /// <summary>Decides whether an error answer is one of the clear, final refusals.</summary>
     /// <param name="httpStatus">The HTTP status of the answer.</param>
-    /// <param name="code">The <c>error.code</c> member of the answer, or <see langword="null"/> when the answer has none (for example an answer of a proxy).</param>
-    /// <returns>The failure, or <see langword="null"/> when the answer is transient or unknown and the caller must throw.</returns>
+    /// <param name="code">
+    /// The <c>error.code</c> member of the answer, or <see langword="null"/> when the answer has none (for example an
+    /// answer of a proxy).
+    /// </param>
+    /// <returns>
+    /// The failure, or <see langword="null"/> when the answer is transient or unknown and the caller must throw.
+    /// </returns>
     public static HetznerFailure? Classify(int httpStatus, string? code)
     {
         return (httpStatus, code) switch
@@ -70,7 +78,10 @@ public static class HetznerErrors
     /// <summary>Turns a failure into the reason the host shows.</summary>
     /// <param name="failure">The failure.</param>
     /// <returns>The refusal reason.</returns>
-    /// <exception cref="HetznerApiException"><paramref name="failure"/> is <see cref="HetznerFailure.NotFound"/>: a missing resource is an outcome of its own where it is expected, and anywhere else it is an answer the plugin cannot act on.</exception>
+    /// <exception cref="HetznerApiException">
+    /// <paramref name="failure"/> is <see cref="HetznerFailure.NotFound"/>: a missing resource is an outcome of its own
+    /// where it is expected, and anywhere else it is an answer the plugin cannot act on.
+    /// </exception>
     public static PanelRefusalReason ToRefusal(HetznerFailure failure)
     {
         return failure switch
@@ -79,11 +90,15 @@ public static class HetznerErrors
             HetznerFailure.LimitReached => PanelRefusalReason.LimitReached,
             HetznerFailure.NameTaken => PanelRefusalReason.NameInvalid,
             HetznerFailure.Protected => PanelRefusalReason.Other,
-            _ => throw new HetznerApiException("the platform answered that a resource does not exist where the plugin expected it"),
+            _ => throw new HetznerApiException(
+                "the platform answered that a resource does not exist where the plugin expected it"),
         };
     }
 
-    /// <summary>Returns an error code only when it is the short, lower case identifier Hetzner Cloud uses, so a message never repeats arbitrary text.</summary>
+    /// <summary>
+    /// Returns an error code only when it is the short, lower case identifier Hetzner Cloud uses, so a message never
+    /// repeats arbitrary text.
+    /// </summary>
     /// <param name="code">The code as the answer carried it.</param>
     /// <returns>The code, or <see langword="null"/> when it is missing or not an identifier.</returns>
     public static string? SafeCode(string? code)

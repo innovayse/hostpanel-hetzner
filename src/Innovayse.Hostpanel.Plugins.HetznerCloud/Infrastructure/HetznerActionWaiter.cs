@@ -8,7 +8,8 @@ namespace Innovayse.Hostpanel.Plugins.HetznerCloud.Infrastructure;
 
 /// <summary>
 /// Waits for an action of Hetzner Cloud to end. It reads the action every <see cref="HetznerPolling.IntervalSeconds"/>
-/// seconds, at most <see cref="HetznerPolling.MaxAttempts"/> times. An action that failed, ended in a state the plugin does
+/// seconds, at most <see cref="HetznerPolling.MaxAttempts"/> times. An action that failed, ended in a state the plugin
+/// does
 /// not know, or is still running after the last read is thrown, because what it left behind is not known and the host
 /// retries the operation, which is safe because every operation is idempotent.
 /// </summary>
@@ -33,7 +34,9 @@ internal sealed class HetznerActionWaiter
     /// <param name="action">The action as the call that started it answered it.</param>
     /// <param name="ct">Cancellation token.</param>
     /// <returns>A task that completes when the action succeeded.</returns>
-    /// <exception cref="HetznerApiException">The action failed, ended in an unknown state, could not be read, or did not finish in time.</exception>
+    /// <exception cref="HetznerApiException">
+    /// The action failed, ended in an unknown state, could not be read, or did not finish in time.
+    /// </exception>
     public async Task WaitAsync(HetznerActionWire action, CancellationToken ct)
     {
         var current = action;
@@ -48,11 +51,13 @@ internal sealed class HetznerActionWaiter
                 case HetznerActionState.Error:
                 {
                     var code = HetznerErrors.SafeCode(current.Error?.Code);
-                    throw new HetznerApiException(HetznerOperations.GetAction, code is null ? "the action failed" : $"the action failed ({code})");
+                    throw new HetznerApiException(HetznerOperations.GetAction,
+                        code is null ? "the action failed" : $"the action failed ({code})");
                 }
 
                 default:
-                    throw new HetznerApiException(HetznerOperations.GetAction, "the action ended in a state the plugin does not know");
+                    throw new HetznerApiException(HetznerOperations.GetAction,
+                        "the action ended in a state the plugin does not know");
             }
 
             if (attempt >= HetznerPolling.MaxAttempts)
@@ -69,7 +74,8 @@ internal sealed class HetznerActionWaiter
                 throw new HetznerApiException(HetznerOperations.GetAction, "the action could not be read");
             }
 
-            current = reply.Value.Action ?? throw new HetznerApiException(HetznerOperations.GetAction, "the answer holds no action");
+            current = reply.Value.Action ?? throw new HetznerApiException(HetznerOperations.GetAction,
+                "the answer holds no action");
         }
     }
 }

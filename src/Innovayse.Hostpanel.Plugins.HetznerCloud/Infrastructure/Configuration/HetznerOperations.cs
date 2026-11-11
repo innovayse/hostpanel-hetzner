@@ -1,6 +1,9 @@
 namespace Innovayse.Hostpanel.Plugins.HetznerCloud.Infrastructure.Configuration;
 
-/// <summary>The labels of the calls the plugin makes, used in log lines and exception messages instead of an address, so no server id or name appears in either.</summary>
+/// <summary>
+/// The labels of the calls the plugin makes, used in log lines and exception messages instead of an address, so no
+/// server id or name appears in either.
+/// </summary>
 public static class HetznerOperations
 {
     /// <summary>Reads one server.</summary>

@@ -10,7 +10,9 @@ public enum HetznerFailure
     /// <summary>The platform has no such resource: it answered 404 with its <c>not_found</c> code.</summary>
     NotFound = 1,
 
-    /// <summary>The token is invalid or may not do this: HTTP 401 <c>unauthorized</c> or 403 <c>forbidden</c>.</summary>
+    /// <summary>
+    /// The token is invalid or may not do this: HTTP 401 <c>unauthorized</c> or 403 <c>forbidden</c>.
+    /// </summary>
     AccessDenied = 2,
 
     /// <summary>The project is at a resource limit.</summary>

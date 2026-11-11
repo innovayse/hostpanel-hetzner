@@ -15,7 +15,9 @@ public static class HetznerQuery
     /// <summary>The sort order.</summary>
     public const string Sort = "sort";
 
-    /// <summary>The sort order that lists servers by id, oldest first, so a server created during a listing joins the end.</summary>
+    /// <summary>
+    /// The sort order that lists servers by id, oldest first, so a server created during a listing joins the end.
+    /// </summary>
     public const string SortByIdAscending = "id:asc";
 
     /// <summary>The filter on the kind of image.</summary>

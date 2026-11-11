@@ -18,12 +18,14 @@ public sealed class HetznerCloudContractTests
     [Fact]
     public async Task Create_Repeated_CreatesOnceAndKeepsTheReference()
     {
-        var first = await VirtualServerContract.AssertCreateIsIdempotentAsync(Harness.Provider, ProviderHarness.Create(), 3, CancellationToken.None);
+        var first = await VirtualServerContract.AssertCreateIsIdempotentAsync(Harness.Provider,
+            ProviderHarness.Create(), 3, CancellationToken.None);
 
         Assert.Equal(PanelOperationOutcome.Succeeded, first.Outcome);
         Assert.Equal(1, Harness.Cloud.Count(HttpMethod.Post, "servers"));
         Assert.Single(Harness.Cloud.Servers);
-        Assert.Equal(Harness.Cloud.Find("web-0142")!.Id.ToString(System.Globalization.CultureInfo.InvariantCulture), first.Value!.ProvisioningRef);
+        Assert.Equal(Harness.Cloud.Find("web-0142")!.Id.ToString(System.Globalization.CultureInfo.InvariantCulture),
+            first.Value!.ProvisioningRef);
     }
 
     /// <summary>A repeated start starts once.</summary>
@@ -32,7 +34,8 @@ public sealed class HetznerCloudContractTests
     {
         var server = Harness.Cloud.AddServer("web-0142", "off");
 
-        var first = await VirtualServerContract.AssertStartIsIdempotentAsync(Harness.Provider, ProviderHarness.On(server), 3, CancellationToken.None);
+        var first = await VirtualServerContract.AssertStartIsIdempotentAsync(Harness.Provider,
+            ProviderHarness.On(server), 3, CancellationToken.None);
 
         Assert.Equal(PanelOperationOutcome.Succeeded, first.Outcome);
         Assert.Equal(1, Harness.Cloud.Count(HttpMethod.Post, $"servers/{server.Id}/actions/poweron"));
@@ -44,7 +47,8 @@ public sealed class HetznerCloudContractTests
     {
         var server = Harness.Cloud.AddServer("web-0142");
 
-        var first = await VirtualServerContract.AssertStopIsIdempotentAsync(Harness.Provider, ProviderHarness.On(server), 3, CancellationToken.None);
+        var first = await VirtualServerContract.AssertStopIsIdempotentAsync(Harness.Provider,
+            ProviderHarness.On(server), 3, CancellationToken.None);
 
         Assert.Equal(PanelOperationOutcome.Succeeded, first.Outcome);
         Assert.Equal(1, Harness.Cloud.Count(HttpMethod.Post, $"servers/{server.Id}/actions/poweroff"));
@@ -58,7 +62,9 @@ public sealed class HetznerCloudContractTests
 
         var first = await VirtualServerContract.AssertSuspendIsIdempotentAsync(
             Harness.Provider,
-            new PanelSuspendContext(ProviderHarness.Server(), ProviderHarness.Service(server.Id.ToString(System.Globalization.CultureInfo.InvariantCulture)), "overdue"),
+            new PanelSuspendContext(ProviderHarness.Server(),
+                ProviderHarness.Service(
+                    server.Id.ToString(System.Globalization.CultureInfo.InvariantCulture)), "overdue"),
             3,
             CancellationToken.None);
 
@@ -74,7 +80,8 @@ public sealed class HetznerCloudContractTests
         var server = Harness.Cloud.AddServer("web-0142", "off");
         server.Labels["hostpanel-suspended"] = "true";
 
-        var first = await VirtualServerContract.AssertUnsuspendIsIdempotentAsync(Harness.Provider, ProviderHarness.On(server), 3, CancellationToken.None);
+        var first = await VirtualServerContract.AssertUnsuspendIsIdempotentAsync(Harness.Provider,
+            ProviderHarness.On(server), 3, CancellationToken.None);
 
         Assert.Equal(PanelOperationOutcome.Succeeded, first.Outcome);
         Assert.Equal(1, Harness.Cloud.Count(HttpMethod.Put, $"servers/{server.Id}"));
@@ -88,7 +95,9 @@ public sealed class HetznerCloudContractTests
 
         var first = await VirtualServerContract.AssertTerminateIsIdempotentAsync(
             Harness.Provider,
-            new PanelTerminateContext(ProviderHarness.Server(), ProviderHarness.Service(server.Id.ToString(System.Globalization.CultureInfo.InvariantCulture)), "cancelled"),
+            new PanelTerminateContext(ProviderHarness.Server(),
+                ProviderHarness.Service(
+                    server.Id.ToString(System.Globalization.CultureInfo.InvariantCulture)), "cancelled"),
             3,
             CancellationToken.None);
 
@@ -104,7 +113,9 @@ public sealed class HetznerCloudContractTests
 
         var first = await VirtualServerContract.AssertChangePlanIsIdempotentAsync(
             Harness.Provider,
-            new PanelChangePackageContext(ProviderHarness.Server(), ProviderHarness.Service(server.Id.ToString(System.Globalization.CultureInfo.InvariantCulture)), new PanelPackage("cx32")),
+            new PanelChangePackageContext(ProviderHarness.Server(),
+                ProviderHarness.Service(
+                    server.Id.ToString(System.Globalization.CultureInfo.InvariantCulture)), new PanelPackage("cx32")),
             3,
             CancellationToken.None);
 
@@ -113,7 +124,10 @@ public sealed class HetznerCloudContractTests
         Assert.Equal(1, Harness.Cloud.Count(HttpMethod.Post, $"servers/{server.Id}/actions/change_type"));
     }
 
-    /// <summary>Every operation answers NotFound for a server the platform does not hold, and the terminate answers AlreadyApplied.</summary>
+    /// <summary>
+    /// Every operation answers NotFound for a server the platform does not hold, and the terminate answers
+    /// AlreadyApplied.
+    /// </summary>
     [Fact]
     public async Task UnknownServer_IsNotFound()
     {
@@ -129,7 +143,8 @@ public sealed class HetznerCloudContractTests
     [Fact]
     public async Task Catalogue_IsWellFormed()
     {
-        await VirtualServerContract.AssertCatalogIsWellFormedAsync(Harness.Provider, new VirtualServerCatalogContext(ProviderHarness.Server()), CancellationToken.None);
+        await VirtualServerContract.AssertCatalogIsWellFormedAsync(Harness.Provider,
+            new VirtualServerCatalogContext(ProviderHarness.Server()), CancellationToken.None);
     }
 
     /// <summary>A suspended server is not started.</summary>
@@ -139,7 +154,8 @@ public sealed class HetznerCloudContractTests
         var server = Harness.Cloud.AddServer("web-0142", "off");
         server.Labels["hostpanel-suspended"] = "true";
 
-        await VirtualServerContract.AssertSuspendedServerIsNotStartedAsync(Harness.Provider, ProviderHarness.On(server), CancellationToken.None);
+        await VirtualServerContract.AssertSuspendedServerIsNotStartedAsync(Harness.Provider,
+            ProviderHarness.On(server), CancellationToken.None);
 
         Assert.Equal("off", server.Status);
     }
@@ -150,7 +166,8 @@ public sealed class HetznerCloudContractTests
     {
         var server = Harness.Cloud.AddServer("web-0142");
 
-        await VirtualServerContract.AssertReadsAnswerValuesAsync(Harness.Provider, ProviderHarness.On(server), CancellationToken.None);
+        await VirtualServerContract.AssertReadsAnswerValuesAsync(Harness.Provider, ProviderHarness.On(server),
+            CancellationToken.None);
     }
 
     /// <summary>The listing, followed page by page, returns every server exactly once.</summary>
@@ -163,7 +180,8 @@ public sealed class HetznerCloudContractTests
             Harness.Cloud.AddServer($"srv-{index}");
         }
 
-        var all = await VirtualServerContract.AssertListServersIsCompleteAsync(Harness.Provider, ProviderHarness.Server(), 5, CancellationToken.None);
+        var all = await VirtualServerContract.AssertListServersIsCompleteAsync(Harness.Provider,
+            ProviderHarness.Server(), 5, CancellationToken.None);
 
         Assert.Equal(total, all.Count);
     }

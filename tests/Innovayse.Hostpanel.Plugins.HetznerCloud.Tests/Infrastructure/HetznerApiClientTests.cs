@@ -8,7 +8,9 @@ using Innovayse.Hostpanel.Plugins.HetznerCloud.Tests.Support;
 
 namespace Innovayse.Hostpanel.Plugins.HetznerCloud.Tests.Infrastructure;
 
-/// <summary>The API client and the action waiter: addresses, authentication, paging, waiting, and what a failure reveals.</summary>
+/// <summary>
+/// The API client and the action waiter: addresses, authentication, paging, waiting, and what a failure reveals.
+/// </summary>
 public sealed class HetznerApiClientTests
 {
     /// <summary>Gets the fake platform.</summary>
@@ -27,6 +29,17 @@ public sealed class HetznerApiClientTests
     {
         var endpoint = HetznerEndpoint.TryCreate(ProviderHarness.Server(token))!;
         return new HetznerApiClient(new HttpClient(Cloud, disposeHandler: false), endpoint, Clock, Log);
+    }
+
+    /// <summary>Builds the meta block of a list answer.</summary>
+    /// <param name="nextPage">The next page, or <see langword="null"/> for the last page.</param>
+    /// <returns>The block as the API gives it.</returns>
+    private static Dictionary<string, object?> Pagination(object? nextPage)
+    {
+        return new Dictionary<string, object?>
+        {
+            ["pagination"] = new Dictionary<string, object?> { ["next_page"] = nextPage },
+        };
     }
 
     /// <summary>Every request goes to the saved host over HTTPS with the bearer token in the header only.</summary>
@@ -51,7 +64,8 @@ public sealed class HetznerApiClientTests
     {
         var server = Cloud.AddServer("web-0142");
 
-        await Client().SetLabelsAsync(server.Id, new Dictionary<string, string> { ["a"] = "b" }, CancellationToken.None);
+        await Client().SetLabelsAsync(server.Id, new Dictionary<string, string> { ["a"] = "b" },
+            CancellationToken.None);
 
         var request = Cloud.Requests.Single();
         Assert.Equal(HttpMethod.Put, request.Method);
@@ -59,21 +73,24 @@ public sealed class HetznerApiClientTests
         Assert.Equal("""{"labels":{"a":"b"}}""", request.Body);
     }
 
-    /// <summary>A list that spans several pages is read to its end, following the platform's own page numbers.</summary>
+    /// <summary>
+    /// A list that spans several pages is read to its end, following the platform's own page numbers.
+    /// </summary>
     [Fact]
     public async Task ListImages_ManyPages_AreReadToTheEnd()
     {
         Cloud.Override = request =>
         {
             var page = int.Parse(request.Query["page"], System.Globalization.CultureInfo.InvariantCulture);
-            var image = new Dictionary<string, object?> { ["name"] = $"image-{page}", ["description"] = $"Image {page}", ["deprecated"] = null };
+            var image = new Dictionary<string, object?> { ["name"] = $"image-{page}",
+                ["description"] = $"Image {page}", ["deprecated"] = null };
             var next = page < 3 ? (object)(page + 1) : null;
             return FakeHetznerCloud.Json(
                 HttpStatusCode.OK,
                 new Dictionary<string, object?>
                 {
                     ["images"] = new[] { image },
-                    ["meta"] = new Dictionary<string, object?> { ["pagination"] = new Dictionary<string, object?> { ["next_page"] = next } },
+                    ["meta"] = Pagination(next),
                 });
         };
 
@@ -83,7 +100,9 @@ public sealed class HetznerApiClientTests
         Assert.Equal(3, Cloud.Requests.Count);
     }
 
-    /// <summary>A list whose next page does not move forward is not trusted: the call throws instead of looping.</summary>
+    /// <summary>
+    /// A list whose next page does not move forward is not trusted: the call throws instead of looping.
+    /// </summary>
     [Fact]
     public async Task ListImages_NextPageDoesNotAdvance_Throws()
     {
@@ -92,7 +111,7 @@ public sealed class HetznerApiClientTests
             new Dictionary<string, object?>
             {
                 ["images"] = Array.Empty<object>(),
-                ["meta"] = new Dictionary<string, object?> { ["pagination"] = new Dictionary<string, object?> { ["next_page"] = 1 } },
+                ["meta"] = Pagination(1),
             });
 
         await Assert.ThrowsAsync<HetznerApiException>(() => Client().ListImagesAsync(CancellationToken.None));
@@ -111,7 +130,8 @@ public sealed class HetznerApiClientTests
                 ["images"] = Array.Empty<object>(),
                 ["meta"] = new Dictionary<string, object?>
                 {
-                    ["pagination"] = new Dictionary<string, object?> { ["next_page"] = int.Parse(request.Query["page"], System.Globalization.CultureInfo.InvariantCulture) + 1 },
+                    ["pagination"] = new Dictionary<string, object?> { ["next_page"] = int.Parse(request.Query["page"],
+                        System.Globalization.CultureInfo.InvariantCulture) + 1 },
                 },
             });
 
@@ -120,7 +140,10 @@ public sealed class HetznerApiClientTests
         Assert.Equal(HetznerPaging.MaxPages, Cloud.Requests.Count);
     }
 
-    /// <summary>An answer that is not JSON, or lacks what the plugin needs, is thrown, and the exception names neither the body nor the token.</summary>
+    /// <summary>
+    /// An answer that is not JSON, or lacks what the plugin needs, is thrown, and the exception names neither the body
+    /// nor the token.
+    /// </summary>
     /// <param name="body">The body of a 200 answer.</param>
     [Theory]
     [InlineData("<html>maintenance token tok-SAMPLE-0123456789abcdefghij</html>")]
@@ -132,7 +155,8 @@ public sealed class HetznerApiClientTests
     {
         Cloud.Override = _ => new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent(body) };
 
-        var thrown = await Assert.ThrowsAsync<HetznerApiException>(() => Client().GetServerAsync(1, CancellationToken.None));
+        var thrown = await Assert.ThrowsAsync<HetznerApiException>(() => Client().GetServerAsync(1,
+            CancellationToken.None));
 
         Assert.DoesNotContain("maintenance", thrown.Message, StringComparison.Ordinal);
         Assert.DoesNotContain(FakeHetznerCloud.Token, thrown.Message, StringComparison.Ordinal);
@@ -144,10 +168,12 @@ public sealed class HetznerApiClientTests
     public async Task UnexpectedAnswer_ExceptionCarriesOnlyAPlainCode()
     {
         Cloud.Override = _ => FakeHetznerCloud.Error(HttpStatusCode.TooManyRequests, "rate_limit_exceeded");
-        var plain = await Assert.ThrowsAsync<HetznerApiException>(() => Client().GetServerAsync(1, CancellationToken.None));
+        var plain = await Assert.ThrowsAsync<HetznerApiException>(() => Client().GetServerAsync(1,
+            CancellationToken.None));
 
         Cloud.Override = _ => FakeHetznerCloud.Error(HttpStatusCode.TooManyRequests, "Server web-0142 is slow");
-        var odd = await Assert.ThrowsAsync<HetznerApiException>(() => Client().GetServerAsync(1, CancellationToken.None));
+        var odd = await Assert.ThrowsAsync<HetznerApiException>(() => Client().GetServerAsync(1,
+            CancellationToken.None));
 
         Assert.Contains("429", plain.Message, StringComparison.Ordinal);
         Assert.Contains("rate_limit_exceeded", plain.Message, StringComparison.Ordinal);
@@ -165,7 +191,9 @@ public sealed class HetznerApiClientTests
 
         Assert.Null(result.Failure);
         Assert.Equal(3, Clock.Pauses);
-        Assert.Equal(3, Cloud.Requests.Count(request => request.Method == HttpMethod.Get && request.Path.StartsWith("/v1/actions/", StringComparison.Ordinal)));
+        Assert.Equal(3,
+            Cloud.Requests.Count(request => request.Method == HttpMethod.Get && request.Path.StartsWith("/v1/actions/",
+            StringComparison.Ordinal)));
     }
 
     /// <summary>An action that ends in an error is thrown with its plain code and nothing else.</summary>
@@ -175,7 +203,8 @@ public sealed class HetznerApiClientTests
         var server = Cloud.AddServer("web-0142");
         Cloud.ActionError = "action_failed";
 
-        var thrown = await Assert.ThrowsAsync<HetznerApiException>(() => Client().PowerOffAsync(server.Id, CancellationToken.None));
+        var thrown = await Assert.ThrowsAsync<HetznerApiException>(() => Client().PowerOffAsync(server.Id,
+            CancellationToken.None));
 
         Assert.Contains("action_failed", thrown.Message, StringComparison.Ordinal);
     }
@@ -186,7 +215,9 @@ public sealed class HetznerApiClientTests
     {
         var server = Cloud.AddServer("web-0142");
         Cloud.Override = request => request.Path.EndsWith("/poweroff", StringComparison.Ordinal)
-            ? FakeHetznerCloud.Json(HttpStatusCode.Created, new Dictionary<string, object?> { ["action"] = new Dictionary<string, object?> { ["id"] = 1, ["status"] = "paused" } })
+            ? FakeHetznerCloud.Json(HttpStatusCode.Created,
+                new Dictionary<string, object?> { ["action"] = new Dictionary<string, object?> { ["id"] = 1,
+                ["status"] = "paused" } })
             : null;
 
         await Assert.ThrowsAsync<HetznerApiException>(() => Client().PowerOffAsync(server.Id, CancellationToken.None));
@@ -210,17 +241,22 @@ public sealed class HetznerApiClientTests
     {
         var server = Cloud.AddServer("web-0142");
         Cloud.Override = request => request.Path.EndsWith("/request_console", StringComparison.Ordinal)
-            ? FakeHetznerCloud.Json(HttpStatusCode.Created, new Dictionary<string, object?> { ["wss_url"] = "https://not-a-socket.example.test", ["password"] = "x" })
+            ? FakeHetznerCloud.Json(HttpStatusCode.Created,
+                new Dictionary<string, object?> { ["wss_url"] = "https://not-a-socket.example.test",
+                ["password"] = "x" })
             : null;
 
-        await Assert.ThrowsAsync<HetznerApiException>(() => Client().RequestConsoleAsync(server.Id, CancellationToken.None));
+        await Assert.ThrowsAsync<HetznerApiException>(() => Client().RequestConsoleAsync(server.Id,
+            CancellationToken.None));
     }
 
     /// <summary>A server answered without its server type is thrown instead of being guessed.</summary>
     [Fact]
     public async Task GetServer_WithoutServerType_Throws()
     {
-        Cloud.Override = _ => FakeHetznerCloud.Json(HttpStatusCode.OK, new Dictionary<string, object?> { ["server"] = new Dictionary<string, object?> { ["id"] = 5, ["name"] = "x", ["status"] = "running" } });
+        Cloud.Override = _ => FakeHetznerCloud.Json(HttpStatusCode.OK,
+            new Dictionary<string, object?> { ["server"] = new Dictionary<string, object?> { ["id"] = 5,
+            ["name"] = "x", ["status"] = "running" } });
 
         await Assert.ThrowsAsync<HetznerApiException>(() => Client().GetServerAsync(5, CancellationToken.None));
     }

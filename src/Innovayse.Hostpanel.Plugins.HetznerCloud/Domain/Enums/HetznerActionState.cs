@@ -1,6 +1,8 @@
 namespace Innovayse.Hostpanel.Plugins.HetznerCloud.Domain.Enums;
 
-/// <summary>The state of a Hetzner Cloud action, the unit of work behind every change of a server. The values start at 1.</summary>
+/// <summary>
+/// The state of a Hetzner Cloud action, the unit of work behind every change of a server. The values start at 1.
+/// </summary>
 public enum HetznerActionState
 {
     /// <summary>The action is still running; the plugin polls it.</summary>

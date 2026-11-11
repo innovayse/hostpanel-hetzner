@@ -8,9 +8,11 @@ using Microsoft.Extensions.Logging;
 namespace Innovayse.Hostpanel.Plugins.HetznerCloud.Application;
 
 /// <summary>
-/// Start, stop, reboot, suspend and unsuspend. Every operation reads the server first and acts only when its state is not
+/// Start, stop, reboot, suspend and unsuspend. Every operation reads the server first and acts only when its state is
+/// not
 /// already the wanted one, so a repeat is a success. Hetzner Cloud has no suspension: a suspended server is powered off
-/// (a hard power off) and carries the <see cref="HetznerLabels.SuspendedKey"/> label, and a start, a reboot, a plan change,
+/// (a hard power off) and carries the <see cref="HetznerLabels.SuspendedKey"/> label, and a start, a reboot, a plan
+/// change,
 /// a rebuild, a password reset and a console are refused for it until the label is removed. The label is written before
 /// the power off, so a client cannot start a server between the two steps.
 /// </summary>
@@ -30,7 +32,10 @@ internal sealed class HetznerPowerOperations
     /// <param name="api">The client of the project.</param>
     /// <param name="service">The service and its server.</param>
     /// <param name="ct">Cancellation token.</param>
-    /// <returns><c>AlreadyApplied</c> for a running server, <c>AccessDenied</c> for a suspended one, otherwise the outcome of the power on.</returns>
+    /// <returns>
+    /// <c>AlreadyApplied</c> for a running server, <c>AccessDenied</c> for a suspended one, otherwise the outcome of
+    /// the power on.
+    /// </returns>
     public async Task<PanelActionResult> StartAsync(IHetznerApi api, PanelService service, CancellationToken ct)
     {
         var loaded = await HetznerServerAccess.LoadAsync(api, service, ct);
@@ -93,7 +98,10 @@ internal sealed class HetznerPowerOperations
     /// <param name="api">The client of the project.</param>
     /// <param name="service">The service and its server.</param>
     /// <param name="ct">Cancellation token.</param>
-    /// <returns><c>AccessDenied</c> for a suspended server, <c>Other</c> for a server that is off (it is started, not restarted), otherwise the outcome of the reboot.</returns>
+    /// <returns>
+    /// <c>AccessDenied</c> for a suspended server, <c>Other</c> for a server that is off (it is started, not
+    /// restarted), otherwise the outcome of the reboot.
+    /// </returns>
     public async Task<PanelActionResult> RebootAsync(IHetznerApi api, PanelService service, CancellationToken ct)
     {
         var loaded = await HetznerServerAccess.LoadAsync(api, service, ct);
@@ -127,7 +135,10 @@ internal sealed class HetznerPowerOperations
     /// <param name="api">The client of the project.</param>
     /// <param name="service">The service and its server.</param>
     /// <param name="ct">Cancellation token.</param>
-    /// <returns><c>AlreadyApplied</c> for a server that is marked and off, otherwise <c>Succeeded</c> once both steps are in place.</returns>
+    /// <returns>
+    /// <c>AlreadyApplied</c> for a server that is marked and off, otherwise <c>Succeeded</c> once both steps are in
+    /// place.
+    /// </returns>
     public async Task<PanelActionResult> SuspendAsync(IHetznerApi api, PanelService service, CancellationToken ct)
     {
         var loaded = await HetznerServerAccess.LoadAsync(api, service, ct);
@@ -173,7 +184,9 @@ internal sealed class HetznerPowerOperations
     /// <param name="api">The client of the project.</param>
     /// <param name="service">The service and its server.</param>
     /// <param name="ct">Cancellation token.</param>
-    /// <returns><c>AlreadyApplied</c> for a server that is not marked, otherwise the outcome of removing the mark.</returns>
+    /// <returns>
+    /// <c>AlreadyApplied</c> for a server that is not marked, otherwise the outcome of removing the mark.
+    /// </returns>
     public async Task<PanelActionResult> UnsuspendAsync(IHetznerApi api, PanelService service, CancellationToken ct)
     {
         var loaded = await HetznerServerAccess.LoadAsync(api, service, ct);

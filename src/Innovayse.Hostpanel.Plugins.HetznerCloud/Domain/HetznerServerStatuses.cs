@@ -30,7 +30,9 @@ public static class HetznerServerStatuses
     public const string Deleting = "deleting";
 
     /// <summary>Reads a status word.</summary>
-    /// <param name="status">The <c>status</c> member of a server, or <see langword="null"/> when the answer had none.</param>
+    /// <param name="status">
+    /// The <c>status</c> member of a server, or <see langword="null"/> when the answer had none.
+    /// </param>
     /// <returns>The status; <see cref="HetznerServerStatus.Unknown"/> for a word the plugin does not know.</returns>
     public static HetznerServerStatus Parse(string? status)
     {

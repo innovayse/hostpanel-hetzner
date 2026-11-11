@@ -8,7 +8,9 @@ namespace Innovayse.Hostpanel.Plugins.HetznerCloud.Infrastructure.Dtos;
 /// <param name="Cores">The number of virtual processors, or <see langword="null"/>.</param>
 /// <param name="Memory">The memory in gigabytes, or <see langword="null"/>.</param>
 /// <param name="Disk">The disk size in gigabytes, or <see langword="null"/>.</param>
-/// <param name="Deprecation">The deprecation notice of a server type that is being withdrawn, or <see langword="null"/> when there is none.</param>
+/// <param name="Deprecation">
+/// The deprecation notice of a server type that is being withdrawn, or <see langword="null"/> when there is none.
+/// </param>
 internal sealed record HetznerServerTypeWire(
     [property: JsonPropertyName("name")] string? Name,
     [property: JsonPropertyName("cores")] int? Cores,

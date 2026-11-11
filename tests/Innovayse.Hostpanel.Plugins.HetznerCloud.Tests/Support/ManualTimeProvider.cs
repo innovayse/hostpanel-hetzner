@@ -1,7 +1,8 @@
 namespace Innovayse.Hostpanel.Plugins.HetznerCloud.Tests.Support;
 
 /// <summary>
-/// A clock that stands still at a moment the test chooses and whose timers fire at once, so a wait between two reads of an
+/// A clock that stands still at a moment the test chooses and whose timers fire at once, so a wait between two reads of
+/// an
 /// action takes no real time. It counts the timers it created, which is how many pauses the plugin made.
 /// </summary>
 internal sealed class ManualTimeProvider : TimeProvider

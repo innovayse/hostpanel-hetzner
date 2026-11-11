@@ -2,7 +2,9 @@ using Innovayse.Hostpanel.Plugins.HetznerCloud.Domain.Enums;
 
 namespace Innovayse.Hostpanel.Plugins.HetznerCloud.Domain;
 
-/// <summary>How Hetzner Cloud answered a call that returns nothing: it did it, or it gave a clear, final refusal.</summary>
+/// <summary>
+/// How Hetzner Cloud answered a call that returns nothing: it did it, or it gave a clear, final refusal.
+/// </summary>
 /// <param name="Failure">Why the platform refused, or <see langword="null"/> when the call succeeded.</param>
 public sealed record HetznerResult(HetznerFailure? Failure)
 {

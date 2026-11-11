@@ -2,7 +2,9 @@ namespace Innovayse.Hostpanel.Plugins.HetznerCloud.Infrastructure;
 
 /// <summary>One call to the API, described before it is sent.</summary>
 /// <param name="Method">The HTTP method.</param>
-/// <param name="Operation">The label of the call, one of <c>HetznerOperations</c>, used in log lines and exception messages.</param>
+/// <param name="Operation">
+/// The label of the call, one of <c>HetznerOperations</c>, used in log lines and exception messages.
+/// </param>
 /// <param name="Path">The path below the version segment.</param>
 /// <param name="Query">The query arguments in clear text.</param>
 /// <param name="Body">The object sent as the JSON body, or <see langword="null"/> for none.</param>

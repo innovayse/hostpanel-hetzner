@@ -2,7 +2,9 @@ using System.Globalization;
 
 namespace Innovayse.Hostpanel.Plugins.HetznerCloud.Infrastructure.Configuration;
 
-/// <summary>The paths of the Hetzner Cloud API below its version segment, and the names of the server actions.</summary>
+/// <summary>
+/// The paths of the Hetzner Cloud API below its version segment, and the names of the server actions.
+/// </summary>
 public static class HetznerPaths
 {
     /// <summary>The version segment every path starts with.</summary>

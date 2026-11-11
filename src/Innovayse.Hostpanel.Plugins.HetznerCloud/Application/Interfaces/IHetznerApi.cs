@@ -4,9 +4,12 @@ using Innovayse.Hostpanel.Plugins.HetznerCloud.Domain;
 namespace Innovayse.Hostpanel.Plugins.HetznerCloud.Application.Interfaces;
 
 /// <summary>
-/// The calls the plugin makes to one Hetzner Cloud project. Every method returns the value, or a clear, final refusal as a
-/// <see cref="HetznerResult"/>; an answer that leaves the outcome unknown (a rate limit, a locked server, a server error, an
-/// action that fails or does not finish in time) is thrown as a <see cref="Domain.Exceptions.HetznerApiException"/>, as is an unreachable
+/// The calls the plugin makes to one Hetzner Cloud project. Every method returns the value, or a clear, final refusal
+/// as a
+/// <see cref="HetznerResult"/>; an answer that leaves the outcome unknown (a rate limit, a locked server, a server
+/// error, an
+/// action that fails or does not finish in time) is thrown as a <see cref="Domain.Exceptions.HetznerApiException"/>, as
+/// is an unreachable
 /// platform. A method that starts an action returns only after the action ended.
 /// </summary>
 public interface IHetznerApi
@@ -75,7 +78,9 @@ public interface IHetznerApi
     /// <returns>Success, or the refusal.</returns>
     Task<HetznerResult> RebootAsync(long id, CancellationToken ct);
 
-    /// <summary>Deletes a server and waits until it is gone. Hetzner Cloud bills a server until this succeeds.</summary>
+    /// <summary>
+    /// Deletes a server and waits until it is gone. Hetzner Cloud bills a server until this succeeds.
+    /// </summary>
     /// <param name="id">The platform's id of the server.</param>
     /// <param name="ct">Cancellation token.</param>
     /// <returns>Success, or the refusal; <c>NotFound</c> when the project holds no such server.</returns>

@@ -9,6 +9,8 @@ public static class HetznerPaging
     /// <summary>The items asked for on one page; Hetzner Cloud allows 50 at most.</summary>
     public const int PageSize = 50;
 
-    /// <summary>The most pages a list is followed for; a list that goes on longer is not trusted and is thrown.</summary>
+    /// <summary>
+    /// The most pages a list is followed for; a list that goes on longer is not trusted and is thrown.
+    /// </summary>
     public const int MaxPages = 200;
 }

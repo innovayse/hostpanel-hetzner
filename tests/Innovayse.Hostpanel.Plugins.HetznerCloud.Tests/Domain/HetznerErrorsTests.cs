@@ -59,7 +59,10 @@ public sealed class HetznerErrorsTests
         Assert.Equal(expected, HetznerErrors.ToRefusal(failure));
     }
 
-    /// <summary>A missing resource is not a refusal: asking for its reason throws, so no caller can turn it into one by accident.</summary>
+    /// <summary>
+    /// A missing resource is not a refusal: asking for its reason throws, so no caller can turn it into one by
+    /// accident.
+    /// </summary>
     [Fact]
     public void ToRefusal_NotFound_Throws()
     {

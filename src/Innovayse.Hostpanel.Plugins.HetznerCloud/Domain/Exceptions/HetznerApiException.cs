@@ -1,10 +1,13 @@
 namespace Innovayse.Hostpanel.Plugins.HetznerCloud.Domain.Exceptions;
 
 /// <summary>
-/// An answer or a state of Hetzner Cloud that leaves the outcome of an operation unknown: a rate limit, a locked server, a
-/// server error, an answer that is not the platform's JSON, an action that failed or did not finish in time, or a server in
+/// An answer or a state of Hetzner Cloud that leaves the outcome of an operation unknown: a rate limit, a locked
+/// server, a
+/// server error, an answer that is not the platform's JSON, an action that failed or did not finish in time, or a
+/// server in
 /// the middle of another change. The host treats the operation as unfinished and retries it. The message names the
-/// operation, the HTTP status and a short problem, and nothing else: no response body, no address, no token and no name.
+/// operation, the HTTP status and a short problem, and nothing else: no response body, no address, no token and no
+/// name.
 /// </summary>
 public sealed class HetznerApiException : Exception
 {
@@ -26,7 +29,9 @@ public sealed class HetznerApiException : Exception
     /// <summary>Initializes the exception for an answer of the platform.</summary>
     /// <param name="operation">The label of the call, for example <c>get server</c>.</param>
     /// <param name="httpStatus">The HTTP status the platform answered.</param>
-    /// <param name="problem">What was wrong with the answer, in words that carry no platform text and no caller value.</param>
+    /// <param name="problem">
+    /// What was wrong with the answer, in words that carry no platform text and no caller value.
+    /// </param>
     public HetznerApiException(string operation, int httpStatus, string problem)
         : base($"Hetzner Cloud {operation} failed with HTTP {httpStatus}: {problem}.")
     {

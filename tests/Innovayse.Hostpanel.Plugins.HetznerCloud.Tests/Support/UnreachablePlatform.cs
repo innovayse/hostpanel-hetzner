@@ -8,7 +8,8 @@ internal sealed class UnreachablePlatform : HttpMessageHandler
     /// <param name="cancellationToken">Cancellation token.</param>
     /// <returns>Never returns.</returns>
     /// <exception cref="HttpRequestException">Always.</exception>
-    protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+    protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request,
+        CancellationToken cancellationToken)
     {
         throw new HttpRequestException("connection refused by api.hetzner.example.test:443");
     }

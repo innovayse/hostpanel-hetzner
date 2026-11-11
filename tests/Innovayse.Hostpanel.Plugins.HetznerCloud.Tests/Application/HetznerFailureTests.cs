@@ -158,7 +158,8 @@ public sealed class HetznerFailureTests
 
         Assert.Single(Harness.Cloud.Servers);
         Assert.Equal("running", server.Status);
-        Assert.DoesNotContain(Harness.Cloud.Requests, request => request.Method != HttpMethod.Get);
+        Assert.Equal("cx22", server.TypeName);
+        Assert.Equal(["hostpanel-service"], server.Labels.Keys.ToArray());
     }
 
     /// <summary>

@@ -146,7 +146,7 @@ internal sealed class HetznerApiClient : IHetznerApi
             server.PlanName,
             server.ImageName,
             HetznerLabels.ForNewServer(server.ServiceId),
-            startAfterCreate: true,
+            StartAfterCreate: true,
             userData);
         var call = HetznerCall.Post(HetznerOperations.CreateServer, HetznerPaths.Servers, body);
         var reply = await _sender.SendAsync<HetznerCommandReplyWire>(call, ct);
@@ -208,7 +208,7 @@ internal sealed class HetznerApiClient : IHetznerApi
     public Task<HetznerResult> ChangePlanAsync(long id, string planName, CancellationToken ct)
     {
         var path = HetznerPaths.ServerAction(id, HetznerPaths.ChangeType);
-        var body = new HetznerChangeTypeWire(planName, upgradeDisk: true);
+        var body = new HetznerChangeTypeWire(planName, UpgradeDisk: true);
         return RunAsync(HetznerCall.Post(HetznerOperations.ChangePlan, path, body), ct);
     }
 

@@ -1,0 +1,98 @@
+using Hostpanel.Sdk.Plugins.Provisioning;
+using Hostpanel.Sdk.Plugins.VirtualServers;
+using Innovayse.Hostpanel.Plugins.HetznerCloud.Application;
+using Microsoft.Extensions.Configuration;
+
+namespace Innovayse.Hostpanel.Plugins.HetznerCloud.Tests.Support;
+
+/// <summary>
+/// The provider wired the way the host wires it, with the real classes and only the outside faked: a fake Hetzner Cloud behind
+/// a fake transport, a recording logger and a clock whose pauses take no time. It also builds the contexts the tests send.
+/// </summary>
+internal sealed class ProviderHarness
+{
+    /// <summary>The moment the stopped clock shows.</summary>
+    public static readonly DateTimeOffset Now = new(2026, 11, 11, 9, 30, 0, TimeSpan.Zero);
+
+    /// <summary>The root password every sample create asks for; synthetic. The platform cannot set it and the plugin never sends it.</summary>
+    public const string SamplePassword = "Sample-pass-9154";
+
+    /// <summary>The host name of the saved server; synthetic.</summary>
+    public const string Host = "api.hetzner.example.test";
+
+    /// <summary>Initializes the harness with an empty project.</summary>
+    public ProviderHarness()
+    {
+        Cloud = new FakeHetznerCloud();
+        Transport = new FakePanelTransport(Cloud);
+        Log = new RecordingLogger<HetznerCloudProvisioningProvider>();
+        Clock = new ManualTimeProvider(Now);
+        Provider = new HetznerCloudProvisioningProvider(new ConfigurationBuilder().Build(), Log, Transport, Clock);
+    }
+
+    /// <summary>Gets the fake Hetzner Cloud.</summary>
+    public FakeHetznerCloud Cloud { get; }
+
+    /// <summary>Gets the fake transport.</summary>
+    public FakePanelTransport Transport { get; }
+
+    /// <summary>Gets the logger the provider writes to.</summary>
+    public RecordingLogger<HetznerCloudProvisioningProvider> Log { get; }
+
+    /// <summary>Gets the clock, which counts the pauses.</summary>
+    public ManualTimeProvider Clock { get; }
+
+    /// <summary>Gets the provider under test.</summary>
+    public HetznerCloudProvisioningProvider Provider { get; }
+
+    /// <summary>Builds the saved server of the fake, reached over HTTPS on the default port.</summary>
+    /// <param name="token">The token to use; the fake accepts <see cref="FakeHetznerCloud.Token"/>.</param>
+    /// <param name="useSsl">The server's SSL setting.</param>
+    /// <returns>The server.</returns>
+    public static PanelServerConnection Server(string? token = FakeHetznerCloud.Token, bool useSsl = true)
+    {
+        return new PanelServerConnection(7, "cloud-one", Host, null, null, useSsl, null, null, token);
+    }
+
+    /// <summary>Builds the reference of a service.</summary>
+    /// <param name="reference">The server's reference, or <see langword="null"/> for a create.</param>
+    /// <returns>The service.</returns>
+    public static PanelService Service(string? reference)
+    {
+        return new PanelService(42, reference);
+    }
+
+    /// <summary>Builds the context of an operation on one server.</summary>
+    /// <param name="server">The server the context is for.</param>
+    /// <returns>The context.</returns>
+    public static PanelAccountContext On(FakeServer server)
+    {
+        return new PanelAccountContext(Server(), Service(server.Id.ToString(System.Globalization.CultureInfo.InvariantCulture)));
+    }
+
+    /// <summary>Builds the context of an operation on a reference the platform does not hold.</summary>
+    /// <returns>The context.</returns>
+    public static PanelAccountContext OnUnknown()
+    {
+        return new PanelAccountContext(Server(), Service("999999"));
+    }
+
+    /// <summary>Builds a create for the sample client.</summary>
+    /// <param name="name">The server name the host chose.</param>
+    /// <param name="plan">The plan name.</param>
+    /// <param name="image">The image id.</param>
+    /// <param name="sshKey">An SSH public key, or <see langword="null"/> for none.</param>
+    /// <returns>The context.</returns>
+    public static VirtualServerCreateContext Create(string name = "web-0142", string plan = "cx22", string image = "ubuntu-24.04", string? sshKey = null)
+    {
+        return new VirtualServerCreateContext(
+            Server(),
+            Service(null),
+            new PanelClientRef("client-1", "owner@example.test", "Sample Client"),
+            new PanelPackage(plan),
+            image,
+            name,
+            SamplePassword,
+            sshKey);
+    }
+}

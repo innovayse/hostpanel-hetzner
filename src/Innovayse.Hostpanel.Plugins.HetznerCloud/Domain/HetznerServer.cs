@@ -1,0 +1,58 @@
+using System.Globalization;
+using Hostpanel.Sdk.Plugins.Enums;
+using Innovayse.Hostpanel.Plugins.HetznerCloud.Domain.Enums;
+
+namespace Innovayse.Hostpanel.Plugins.HetznerCloud.Domain;
+
+/// <summary>A server of Hetzner Cloud as far as the plugin needs to know it.</summary>
+/// <param name="Id">The platform's numeric id of the server; its decimal text is the provisioning reference.</param>
+/// <param name="Name">The server name, unique in the project.</param>
+/// <param name="Status">The status the platform reports.</param>
+/// <param name="PlanName">The name of the server type the server runs on.</param>
+/// <param name="Labels">Every label the server carries.</param>
+/// <param name="Ipv4Address">The primary IPv4 address, or <see langword="null"/> when the server has none yet.</param>
+/// <param name="Ipv6Address">The primary IPv6 address, or <see langword="null"/> when the server has none yet.</param>
+/// <param name="MemoryBytes">The memory of the plan in bytes, or <see langword="null"/> when the platform does not say.</param>
+/// <param name="DiskBytes">The size of the primary disk in bytes, or <see langword="null"/> when the platform does not say.</param>
+/// <param name="OutgoingTrafficBytes">The outgoing traffic of the current period in bytes, or <see langword="null"/> when the platform does not say.</param>
+/// <param name="IncludedTrafficBytes">The outgoing traffic the plan includes in bytes, or <see langword="null"/> when the platform does not say.</param>
+public sealed record HetznerServer(
+    long Id,
+    string Name,
+    HetznerServerStatus Status,
+    string PlanName,
+    IReadOnlyDictionary<string, string> Labels,
+    string? Ipv4Address,
+    string? Ipv6Address,
+    long? MemoryBytes,
+    long? DiskBytes,
+    long? OutgoingTrafficBytes,
+    long? IncludedTrafficBytes)
+{
+    /// <summary>Gets the provisioning reference of the server: its id as decimal text.</summary>
+    public string Reference => Id.ToString(CultureInfo.InvariantCulture);
+
+    /// <summary>Gets a value indicating whether the host suspended the server.</summary>
+    public bool IsSuspended => HetznerLabels.IsSuspended(Labels);
+
+    /// <summary>Gets the power state the host shows: suspended wins over the platform's status; a status in between has none.</summary>
+    public VirtualServerPowerState? PowerState
+    {
+        get
+        {
+            if (IsSuspended)
+            {
+                return VirtualServerPowerState.Suspended;
+            }
+
+            return Status switch
+            {
+                HetznerServerStatus.Running => VirtualServerPowerState.Running,
+                HetznerServerStatus.Off => VirtualServerPowerState.Stopped,
+                HetznerServerStatus.Initializing or HetznerServerStatus.Starting or HetznerServerStatus.Migrating or HetznerServerStatus.Rebuilding
+                    => VirtualServerPowerState.Provisioning,
+                _ => null,
+            };
+        }
+    }
+}

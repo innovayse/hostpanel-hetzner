@@ -27,7 +27,13 @@ public static class HetznerAddresses
             return null;
         }
 
-        var address = network[..^NetworkSuffix.Length] + HostSuffix;
+        var prefix = network[..^NetworkSuffix.Length];
+        if (prefix.Length == 0)
+        {
+            return null;
+        }
+
+        var address = prefix + HostSuffix;
         return IPAddress.TryParse(address, out _) ? address : null;
     }
 }

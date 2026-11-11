@@ -109,7 +109,8 @@ public sealed class HetznerReadTests
 
         Assert.Equal(PanelOperationOutcome.Succeeded, result.Outcome);
         Assert.Null(result.NextCursor);
-        Assert.Equal(["web-0142", "blog-0203"], result.Accounts.Select(account => account.Domain).ToArray());
+        var names = result.Accounts.Select(account => account.Domain ?? string.Empty).ToArray();
+        Assert.Equal(["web-0142", "blog-0203"], names);
         Assert.Equal([PanelAccountStatus.Active, PanelAccountStatus.Suspended],
             result.Accounts.Select(account => account.Status).ToArray());
         Assert.Equal("cx32", result.Accounts[0].PackageName);

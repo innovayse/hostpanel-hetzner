@@ -3,13 +3,10 @@ using System.Text.Json;
 namespace Innovayse.Hostpanel.Plugins.HetznerCloud.Domain;
 
 /// <summary>
-/// Builds the cloud-init configuration that authorizes an SSH public key for the root user. Hetzner Cloud has no field
-/// for
-/// a key that is not stored as a project resource, so the plugin hands the key to the server's first boot instead. A
-/// key is
-/// public, but it is checked and written as a quoted JSON string, which is also a valid YAML string, so a value with a
-/// line
-/// break or a quote can never add a line to the configuration.
+/// Builds the cloud-init configuration that authorizes an SSH public key for the root user. Hetzner Cloud has
+/// no field for a key that is not stored as a project resource, so the plugin hands the key to the server's
+/// first boot instead. A key is public, but it is checked and written as a quoted JSON string, which is also
+/// a valid YAML string, so a value with a line break or a quote can never add a line to the configuration.
 /// </summary>
 public static class HetznerUserData
 {

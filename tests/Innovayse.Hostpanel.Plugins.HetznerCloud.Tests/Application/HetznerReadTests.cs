@@ -54,11 +54,13 @@ public sealed class HetznerReadTests
     {
         var server = Harness.Cloud.AddServer("web-0142");
 
-        var result = await Harness.Provider.CreateConsoleSessionAsync(ProviderHarness.On(server),
+        var result = await Harness.Provider.CreateConsoleSessionAsync(
+            ProviderHarness.On(server),
             CancellationToken.None);
 
         Assert.Equal(PanelOperationOutcome.Succeeded, result.Outcome);
-        Assert.Equal($"{FakeHetznerCloud.ConsoleAddress}#password={FakeHetznerCloud.ConsolePassword}",
+        Assert.Equal(
+            $"{FakeHetznerCloud.ConsoleAddress}#password={FakeHetznerCloud.ConsolePassword}",
             result.Value!.Url);
         Assert.Null(result.Value.ExpiresAt);
     }
@@ -69,7 +71,8 @@ public sealed class HetznerReadTests
     [Fact]
     public async Task ListPlans_AnswersTheOrderablePlans()
     {
-        var result = await Harness.Provider.ListPlansAsync(new VirtualServerCatalogContext(ProviderHarness.Server()),
+        var result = await Harness.Provider.ListPlansAsync(
+            new VirtualServerCatalogContext(ProviderHarness.Server()),
             CancellationToken.None);
 
         var plans = result.Value!;
@@ -83,12 +86,14 @@ public sealed class HetznerReadTests
     [Fact]
     public async Task ListImages_AnswersTheInstallableImagesOnce()
     {
-        var result = await Harness.Provider.ListImagesAsync(new VirtualServerCatalogContext(ProviderHarness.Server()),
+        var result = await Harness.Provider.ListImagesAsync(
+            new VirtualServerCatalogContext(ProviderHarness.Server()),
             CancellationToken.None);
 
         var images = result.Value!;
-        Assert.Equal([new VirtualServerImage("ubuntu-24.04", "Ubuntu 24.04"), new VirtualServerImage("debian-12",
-            "Debian 12")], images.ToArray());
+        Assert.Equal(
+            [new VirtualServerImage("ubuntu-24.04", "Ubuntu 24.04"), new VirtualServerImage("debian-12", "Debian 12")],
+            images.ToArray());
         var request = Harness.Cloud.Requests.First();
         Assert.Equal("system", request.Query["type"]);
         Assert.Equal("available", request.Query["status"]);
@@ -104,14 +109,16 @@ public sealed class HetznerReadTests
         var suspended = Harness.Cloud.AddServer("blog-0203", "off");
         suspended.Labels["hostpanel-suspended"] = "true";
 
-        var result = await Harness.Provider.ListServersAsync(new PanelListAccountsContext(ProviderHarness.Server(),
-            null), CancellationToken.None);
+        var result = await Harness.Provider.ListServersAsync(
+            new PanelListAccountsContext(ProviderHarness.Server(), null),
+            CancellationToken.None);
 
         Assert.Equal(PanelOperationOutcome.Succeeded, result.Outcome);
         Assert.Null(result.NextCursor);
         var names = result.Accounts.Select(account => account.Domain ?? string.Empty).ToArray();
         Assert.Equal(["web-0142", "blog-0203"], names);
-        Assert.Equal([PanelAccountStatus.Active, PanelAccountStatus.Suspended],
+        Assert.Equal(
+            [PanelAccountStatus.Active, PanelAccountStatus.Suspended],
             result.Accounts.Select(account => account.Status).ToArray());
         Assert.Equal("cx32", result.Accounts[0].PackageName);
         Assert.Null(result.Accounts[0].ControlPanelUrl);
@@ -126,9 +133,10 @@ public sealed class HetznerReadTests
     [InlineData("-1")]
     public async Task ListServers_ForeignCursor_Throws(string cursor)
     {
-        await Assert.ThrowsAsync<ArgumentException>(()
-            => Harness.Provider.ListServersAsync(new PanelListAccountsContext(ProviderHarness.Server(), cursor),
-            CancellationToken.None));
+        Func<Task> call1 = () => Harness.Provider.ListServersAsync(
+            new PanelListAccountsContext(ProviderHarness.Server(), cursor),
+            CancellationToken.None);
+        await Assert.ThrowsAsync<ArgumentException>(call1);
     }
 
     /// <summary>The connection test reports the number of servers and no version.</summary>
@@ -139,7 +147,8 @@ public sealed class HetznerReadTests
         Harness.Cloud.AddServer("blog-0203");
 
         var result = await Harness.Provider.TestServerConnectionAsync(
-            new PanelTestConnectionContext(ProviderHarness.Server()), CancellationToken.None);
+            new PanelTestConnectionContext(ProviderHarness.Server()),
+            CancellationToken.None);
 
         Assert.Equal(PanelConnectionOutcome.Connected, result.Outcome);
         Assert.Null(result.Version);
@@ -147,8 +156,8 @@ public sealed class HetznerReadTests
     }
 
     /// <summary>
-    /// A record that cannot be called is NotConfigured and nothing is sent: no token, a token with a space, or a server
-    /// saved without SSL.
+    /// A record that cannot be called is NotConfigured and nothing is sent:
+    /// no token, a token with a space, or a server saved without SSL.
     /// </summary>
     /// <param name="token">The token, or <see langword="null"/>.</param>
     /// <param name="useSsl">The SSL setting.</param>
@@ -160,7 +169,8 @@ public sealed class HetznerReadTests
     public async Task TestConnection_UnusableRecord_IsNotConfiguredAndSendsNothing(string? token, bool useSsl)
     {
         var result = await Harness.Provider.TestServerConnectionAsync(
-            new PanelTestConnectionContext(ProviderHarness.Server(token, useSsl)), CancellationToken.None);
+            new PanelTestConnectionContext(ProviderHarness.Server(token, useSsl)),
+            CancellationToken.None);
 
         Assert.Equal(PanelConnectionOutcome.NotConfigured, result.Outcome);
         Assert.Empty(Harness.Cloud.Requests);
@@ -172,15 +182,13 @@ public sealed class HetznerReadTests
     public async Task TestConnection_WrongToken_IsAuthenticationFailed()
     {
         var result = await Harness.Provider.TestServerConnectionAsync(
-            new PanelTestConnectionContext(ProviderHarness.Server("wrong-token")), CancellationToken.None);
+            new PanelTestConnectionContext(ProviderHarness.Server("wrong-token")),
+            CancellationToken.None);
 
         Assert.Equal(PanelConnectionOutcome.AuthenticationFailed, result.Outcome);
     }
 
-    /// <summary>
-    /// A platform that cannot be reached, a server error, a rate limit and an answer that is not the platform's are all
-    /// Unreachable, never an exception.
-    /// </summary>
+    /// <summary>A platform that cannot be reached is Unreachable, never an exception.</summary>
     [Fact]
     public async Task TestConnection_NotReachable_IsUnreachable()
     {
@@ -191,20 +199,28 @@ public sealed class HetznerReadTests
             unreachable,
             Harness.Clock);
 
-        Assert.Equal(PanelConnectionOutcome.Unreachable,
-            (await provider.TestServerConnectionAsync(new PanelTestConnectionContext(ProviderHarness.Server()),
-            CancellationToken.None)).Outcome);
+        var result = await provider.TestServerConnectionAsync(
+            new PanelTestConnectionContext(ProviderHarness.Server()),
+            CancellationToken.None);
 
-        foreach (var status in new[] { HttpStatusCode.InternalServerError, HttpStatusCode.TooManyRequests,
-            HttpStatusCode.OK })
-        {
-            Harness.Cloud.Override = _
-                => new HttpResponseMessage(status) { Content = new StringContent("<html>proxy</html>") };
+        Assert.Equal(PanelConnectionOutcome.Unreachable, result.Outcome);
+    }
 
-            var result = await Harness.Provider.TestServerConnectionAsync(
-                new PanelTestConnectionContext(ProviderHarness.Server()), CancellationToken.None);
+    /// <summary>A server error, a rate limit and an answer that is not the platform's are all Unreachable.</summary>
+    /// <param name="status">The HTTP status of the answer.</param>
+    [Theory]
+    [InlineData(HttpStatusCode.InternalServerError)]
+    [InlineData(HttpStatusCode.TooManyRequests)]
+    [InlineData(HttpStatusCode.OK)]
+    public async Task TestConnection_UnusableAnswer_IsUnreachable(HttpStatusCode status)
+    {
+        var proxyPage = new StringContent("<html>proxy</html>");
+        Harness.Cloud.Override = _ => new HttpResponseMessage(status) { Content = proxyPage };
 
-            Assert.Equal(PanelConnectionOutcome.Unreachable, result.Outcome);
-        }
+        var result = await Harness.Provider.TestServerConnectionAsync(
+            new PanelTestConnectionContext(ProviderHarness.Server()),
+            CancellationToken.None);
+
+        Assert.Equal(PanelConnectionOutcome.Unreachable, result.Outcome);
     }
 }

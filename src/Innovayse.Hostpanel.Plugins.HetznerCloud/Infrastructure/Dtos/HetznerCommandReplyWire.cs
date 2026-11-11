@@ -4,10 +4,8 @@ namespace Innovayse.Hostpanel.Plugins.HetznerCloud.Infrastructure.Dtos;
 
 /// <summary>
 /// The answer to a call that changes something or reads an action. Every such call answers an action; a create also
-/// answers
-/// the server, the root password and the actions that follow it, a rebuild and a password reset answer the root
-/// password,
-/// and a console request answers the address and the VNC password. The password members are secrets.
+/// answers the server, the root password and the actions that follow it, a rebuild and a password reset answer the
+/// root password, and a console request answers the address and the VNC password. The password members are secrets.
 /// </summary>
 /// <param name="Server">The server of a create, or <see langword="null"/>.</param>
 /// <param name="Action">The action, or <see langword="null"/>.</param>

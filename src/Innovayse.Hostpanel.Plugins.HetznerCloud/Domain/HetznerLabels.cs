@@ -4,10 +4,8 @@ namespace Innovayse.Hostpanel.Plugins.HetznerCloud.Domain;
 
 /// <summary>
 /// The two labels the plugin keeps on a Hetzner Cloud server. The first records which Hostpanel service created the
-/// server,
-/// which is how a retried create tells its own earlier attempt from a server a stranger named the same. The second
-/// records
-/// that the host suspended the server, because Hetzner Cloud has no suspension of its own.
+/// server, which is how a retried create tells its own earlier attempt from a server a stranger named the same. The
+/// second records that the host suspended the server, because Hetzner Cloud has no suspension of its own.
 /// </summary>
 public static class HetznerLabels
 {
@@ -42,21 +40,21 @@ public static class HetznerLabels
     /// <returns><see langword="true"/> when the server belongs to the service.</returns>
     public static bool IsOwnedBy(IReadOnlyDictionary<string, string> labels, int serviceId)
     {
-        return labels.TryGetValue(ServiceKey,
-            out var value) && value == serviceId.ToString(CultureInfo.InvariantCulture);
+        var wanted = serviceId.ToString(CultureInfo.InvariantCulture);
+        return labels.TryGetValue(ServiceKey, out var value) && value == wanted;
     }
 
     /// <summary>
-    /// Builds the full label set after a suspension or its lifting. Hetzner Cloud replaces all labels of a server at
-    /// once, so
-    /// every other label the server carries is kept.
+    /// Builds the full label set after a suspension or its lifting. Hetzner Cloud replaces
+    /// all labels of a server at once, so every other label the server carries is kept.
     /// </summary>
     /// <param name="labels">The labels the server carries now.</param>
     /// <param name="suspended">
     /// <see langword="true"/> to mark the server as suspended, <see langword="false"/> to remove the mark.
     /// </param>
     /// <returns>The labels to write.</returns>
-    public static IReadOnlyDictionary<string, string> WithSuspended(IReadOnlyDictionary<string, string> labels,
+    public static IReadOnlyDictionary<string, string> WithSuspended(
+        IReadOnlyDictionary<string, string> labels,
         bool suspended)
     {
         var next = new Dictionary<string, string>(labels, StringComparer.Ordinal);

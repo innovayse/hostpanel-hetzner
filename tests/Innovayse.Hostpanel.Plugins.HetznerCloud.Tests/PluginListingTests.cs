@@ -5,9 +5,8 @@ namespace Innovayse.Hostpanel.Plugins.HetznerCloud.Tests;
 
 /// <summary>
 /// What the marketplace shows for the plugin: the tags in <c>plugin.json</c> and the cover image in the
-/// <c>screenshots</c> folder that ships in the package. The marketplace refuses a package whose tags or images break
-/// its
-/// rules, so these tests fail first, in this repository, instead of at publish time.
+/// <c>screenshots</c> folder that ships in the package. The marketplace refuses a package whose tags or
+/// images break its rules, so these tests fail first, in this repository, instead of at publish time.
 /// </summary>
 public sealed partial class PluginListingTests
 {
@@ -68,8 +67,8 @@ public sealed partial class PluginListingTests
     }
 
     /// <summary>
-    /// Every image in the screenshots folder is a real WebP inside the marketplace limits, there are at most ten, and
-    /// each has its editable SVG source in the design folder.
+    /// Every image in the screenshots folder is a real WebP inside the marketplace limits,
+    /// there are at most ten, and each has its editable SVG source in the design folder.
     /// </summary>
     [Fact]
     public void Screenshots_AreWithinTheMarketplaceLimitsAndHaveSources()
@@ -89,8 +88,8 @@ public sealed partial class PluginListingTests
             Assert.InRange(size.Value.Height, 1, MaxSidePixels);
             Assert.Equal(ExpectedWidth, size.Value.Width);
             Assert.Equal(ExpectedHeight, size.Value.Height);
-            Assert.True(File.Exists(RepositoryFiles.Path("design", Path.GetFileNameWithoutExtension(file) + ".svg")),
-                file + " needs its SVG source");
+            var source = RepositoryFiles.Path("design", Path.GetFileNameWithoutExtension(file) + ".svg");
+            Assert.True(File.Exists(source), file + " needs its SVG source");
         }
     }
 
@@ -121,8 +120,8 @@ public sealed partial class PluginListingTests
     }
 
     /// <summary>
-    /// The icon is the logo from the Hetzner website header: its seven letter paths, its official red, and nothing
-    /// added but the role and the title.
+    /// The icon is the logo from the Hetzner website header: its seven letter
+    /// paths, its official red, and nothing added but the role and the title.
     /// </summary>
     [Fact]
     public void Icon_IsTheHeaderLogoWithOnlyARoleAndATitle()

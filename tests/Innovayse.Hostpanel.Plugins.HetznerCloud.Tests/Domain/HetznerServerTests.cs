@@ -13,8 +13,12 @@ public sealed class HetznerServerTests
     /// <returns>The server.</returns>
     private static HetznerServer Make(HetznerServerStatus status, bool suspended = false)
     {
-        Dictionary<string, string> labels = suspended
-            ? new() { [HetznerLabels.SuspendedKey] = HetznerLabels.SuspendedValue } : new();
+        Dictionary<string, string> labels = [];
+        if (suspended)
+        {
+            labels[HetznerLabels.SuspendedKey] = HetznerLabels.SuspendedValue;
+        }
+
         return new HetznerServer(1042, "web-0142", status, "cx22", labels, null, null, null, null, null, null);
     }
 
@@ -41,7 +45,9 @@ public sealed class HetznerServerTests
     [InlineData(HetznerServerStatus.Unknown, false, null)]
     [InlineData(HetznerServerStatus.Running, true, VirtualServerPowerState.Suspended)]
     [InlineData(HetznerServerStatus.Off, true, VirtualServerPowerState.Suspended)]
-    public void PowerState_FollowsTheStatus(HetznerServerStatus status, bool suspended,
+    public void PowerState_FollowsTheStatus(
+        HetznerServerStatus status,
+        bool suspended,
         VirtualServerPowerState? expected)
     {
         Assert.Equal(expected, Make(status, suspended).PowerState);

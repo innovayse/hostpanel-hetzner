@@ -10,13 +10,11 @@ using Microsoft.Extensions.Logging;
 namespace Innovayse.Hostpanel.Plugins.HetznerCloud.Application;
 
 /// <summary>
-/// Create, terminate, rebuild, change plan and reset the root password. A create is keyed on the server name: a server
-/// that already holds the name and carries the label of the same service is the earlier attempt and is answered
-/// <c>AlreadyApplied</c>; a server of another service, or one with no label, holds the name and the create is refused.
-/// A
-/// terminate really deletes the server, because Hetzner Cloud bills it by the hour until it is gone, and a server is
-/// only
-/// treated as gone when the platform itself answers that it does not exist.
+/// Create, terminate, rebuild, change plan and reset the root password. A create is keyed on the server name: a
+/// server that already holds the name and carries the label of the same service is the earlier attempt and is
+/// answered <c>AlreadyApplied</c>; a server of another service, or one with no label, holds the name and the
+/// create is refused. A terminate really deletes the server, because Hetzner Cloud bills it by the hour until
+/// it is gone, and a server is only treated as gone when the platform itself answers that it does not exist.
 /// </summary>
 internal sealed class HetznerLifecycleOperations
 {
@@ -35,11 +33,13 @@ internal sealed class HetznerLifecycleOperations
     /// <param name="context">The create.</param>
     /// <param name="ct">Cancellation token.</param>
     /// <returns>
-    /// The server, or a refusal. The root password the platform generated is returned only by the call that created the
-    /// server.
+    /// The server, or a refusal. The root password the platform
+    /// generated is returned only by the call that created the server.
     /// </returns>
-    public async Task<ValueResult<VirtualServerInstance, PanelRefusalReason>> CreateAsync(IHetznerApi api,
-        VirtualServerCreateContext context, CancellationToken ct)
+    public async Task<ValueResult<VirtualServerInstance, PanelRefusalReason>> CreateAsync(
+        IHetznerApi api,
+        VirtualServerCreateContext context,
+        CancellationToken ct)
     {
         if (!HetznerNames.IsValid(context.Name))
         {
@@ -75,21 +75,22 @@ internal sealed class HetznerLifecycleOperations
         var plan = await api.FindPlanAsync(context.Plan.Name, ct);
         if (plan.Failure is { } planFailure)
         {
-            return planFailure == HetznerFailure.NotFound ? Refused(PanelRefusalReason.PackageUnknown)
-                : Refused(HetznerErrors.ToRefusal(planFailure));
+            return Refused(ReasonForLookup(planFailure, PanelRefusalReason.PackageUnknown));
         }
 
         var image = await api.FindImageAsync(context.ImageId, ct);
         if (image.Failure is { } imageFailure)
         {
-            return imageFailure == HetznerFailure.NotFound ? Refused(PanelRefusalReason.ImageUnknown)
-                : Refused(HetznerErrors.ToRefusal(imageFailure));
+            return Refused(ReasonForLookup(imageFailure, PanelRefusalReason.ImageUnknown));
         }
 
-        var created = await api.CreateServerAsync(
-            new HetznerNewServer(context.Name, context.Plan.Name, context.ImageId, context.Service.ServiceId,
-                context.SshPublicKey),
-            ct);
+        var newServer = new HetznerNewServer(
+            context.Name,
+            context.Plan.Name,
+            context.ImageId,
+            context.Service.ServiceId,
+            context.SshPublicKey);
+        var created = await api.CreateServerAsync(newServer, ct);
         if (created.Failure is { } failure)
         {
             return await RefusedCreateAsync(api, context, failure, ct);
@@ -97,9 +98,12 @@ internal sealed class HetznerLifecycleOperations
 
         _logger.LogInformation("Hetzner Cloud server created for service {ServiceId}.", context.Service.ServiceId);
         var server = created.Value.Server;
-        return ValueResult<VirtualServerInstance, PanelRefusalReason>.Done(
-            new VirtualServerInstance(server.Reference, server.Ipv4Address, server.Ipv6Address,
-                created.Value.RootPassword.Value));
+        var instance = new VirtualServerInstance(
+            server.Reference,
+            server.Ipv4Address,
+            server.Ipv6Address,
+            created.Value.RootPassword.Value);
+        return ValueResult<VirtualServerInstance, PanelRefusalReason>.Done(instance);
     }
 
     /// <summary>Deletes a server for good.</summary>
@@ -134,8 +138,10 @@ internal sealed class HetznerLifecycleOperations
     /// <param name="context">The server and the image.</param>
     /// <param name="ct">Cancellation token.</param>
     /// <returns>The root password the platform generated, or a refusal.</returns>
-    public async Task<ValueResult<VirtualServerRootPassword, PanelRefusalReason>> RebuildAsync(IHetznerApi api,
-        VirtualServerRebuildContext context, CancellationToken ct)
+    public async Task<ValueResult<VirtualServerRootPassword, PanelRefusalReason>> RebuildAsync(
+        IHetznerApi api,
+        VirtualServerRebuildContext context,
+        CancellationToken ct)
     {
         var loaded = await HetznerServerAccess.LoadAsync(api, context.Service, ct);
         if (loaded.Failure is { } missing)
@@ -165,25 +171,25 @@ internal sealed class HetznerLifecycleOperations
         }
 
         _logger.LogInformation("Hetzner Cloud server of service {ServiceId} rebuilt.", context.Service.ServiceId);
-        return ValueResult<VirtualServerRootPassword, PanelRefusalReason>.Done(
-            new VirtualServerRootPassword(rebuilt.Value.Value));
+        var password = new VirtualServerRootPassword(rebuilt.Value.Value);
+        return ValueResult<VirtualServerRootPassword, PanelRefusalReason>.Done(password);
     }
 
     /// <summary>
-    /// Moves a server to another plan. The server is powered off, moved with its disk upgraded to the size of the new
-    /// plan,
-    /// and powered on again, so it ends running; a plan with a smaller disk than the server has now is refused, because
-    /// the
-    /// platform cannot shrink a disk.
+    /// Moves a server to another plan. The server is powered off, moved with its disk upgraded to
+    /// the size of the new plan, and powered on again, so it ends running; a plan with a smaller
+    /// disk than the server has now is refused, because the platform cannot shrink a disk.
     /// </summary>
     /// <param name="api">The client of the project.</param>
     /// <param name="context">The server and the plan.</param>
     /// <param name="ct">Cancellation token.</param>
     /// <returns>
-    /// <c>AlreadyApplied</c> for a server already on the plan, <c>PackageUnknown</c> for a plan that cannot be ordered,
-    /// otherwise the outcome of the move.
+    /// <c>AlreadyApplied</c> for a server already on the plan, <c>PackageUnknown</c>
+    /// for a plan that cannot be ordered, otherwise the outcome of the move.
     /// </returns>
-    public async Task<PanelActionResult> ChangePlanAsync(IHetznerApi api, PanelChangePackageContext context,
+    public async Task<PanelActionResult> ChangePlanAsync(
+        IHetznerApi api,
+        PanelChangePackageContext context,
         CancellationToken ct)
     {
         var loaded = await HetznerServerAccess.LoadAsync(api, context.Service, ct);
@@ -235,7 +241,8 @@ internal sealed class HetznerLifecycleOperations
         var started = await api.PowerOnAsync(server.Id, ct);
         if (started.Failure is null)
         {
-            _logger.LogInformation("Hetzner Cloud server of service {ServiceId} moved to another plan.",
+            _logger.LogInformation(
+                "Hetzner Cloud server of service {ServiceId} moved to another plan.",
                 context.Service.ServiceId);
         }
 
@@ -243,19 +250,20 @@ internal sealed class HetznerLifecycleOperations
     }
 
     /// <summary>
-    /// Resets the root password of a running server. Hetzner Cloud cannot set a chosen password, so the password the
-    /// host
-    /// sent is not used: the platform generates one and the plugin answers it.
+    /// Resets the root password of a running server. Hetzner Cloud cannot set a chosen password, so
+    /// the password the host sent is not used: the platform generates one and the plugin answers it.
     /// </summary>
     /// <param name="api">The client of the project.</param>
     /// <param name="context">The server.</param>
     /// <param name="ct">Cancellation token.</param>
     /// <returns>
-    /// The generated password, <c>AccessDenied</c> for a suspended server, <c>Other</c> for a server that is off, or
-    /// the platform's refusal.
+    /// The generated password, <c>AccessDenied</c> for a suspended server,
+    /// <c>Other</c> for a server that is off, or the platform's refusal.
     /// </returns>
     public async Task<ValueResult<VirtualServerRootPassword, PanelRefusalReason>> ResetRootPasswordAsync(
-        IHetznerApi api, PanelChangePasswordContext context, CancellationToken ct)
+        IHetznerApi api,
+        PanelChangePasswordContext context,
+        CancellationToken ct)
     {
         var loaded = await HetznerServerAccess.LoadAsync(api, context.Service, ct);
         if (loaded.Failure is { } missing)
@@ -282,8 +290,8 @@ internal sealed class HetznerLifecycleOperations
         }
 
         _logger.LogInformation("Hetzner Cloud root password of service {ServiceId} reset.", context.Service.ServiceId);
-        return ValueResult<VirtualServerRootPassword, PanelRefusalReason>.Done(
-            new VirtualServerRootPassword(reset.Value.Value));
+        var password = new VirtualServerRootPassword(reset.Value.Value);
+        return ValueResult<VirtualServerRootPassword, PanelRefusalReason>.Done(password);
     }
 
     /// <summary>Builds a refused create.</summary>
@@ -295,28 +303,40 @@ internal sealed class HetznerLifecycleOperations
     }
 
     /// <summary>
-    /// Answers a create that found a server under its name: the earlier attempt of the same service, or a stranger's
-    /// server.
+    /// Answers a create that found a server under its name: the
+    /// earlier attempt of the same service, or a stranger's server.
     /// </summary>
     /// <param name="server">The server that holds the name.</param>
     /// <param name="serviceId">The host's id of the service that asks.</param>
     /// <returns>
-    /// <c>AlreadyApplied</c> with the server's reference for the same service, otherwise <c>NameInvalid</c>. The root
-    /// password is never available again, so it is not part of the answer.
+    /// <c>AlreadyApplied</c> with the server's reference for the same service, otherwise
+    /// <c>NameInvalid</c>. The root password is never available again, so it is not part of the answer.
     /// </returns>
-    private static ValueResult<VirtualServerInstance, PanelRefusalReason> EarlierAttempt(HetznerServer server,
+    private static ValueResult<VirtualServerInstance, PanelRefusalReason> EarlierAttempt(
+        HetznerServer server,
         int serviceId)
     {
-        return HetznerLabels.IsOwnedBy(server.Labels, serviceId)
-            ? ValueResult<VirtualServerInstance, PanelRefusalReason>.AlreadyDone(
-                new VirtualServerInstance(server.Reference, server.Ipv4Address, server.Ipv6Address, null))
-            : Refused(PanelRefusalReason.NameInvalid);
+        if (!HetznerLabels.IsOwnedBy(server.Labels, serviceId))
+        {
+            return Refused(PanelRefusalReason.NameInvalid);
+        }
+
+        var instance = new VirtualServerInstance(server.Reference, server.Ipv4Address, server.Ipv6Address, null);
+        return ValueResult<VirtualServerInstance, PanelRefusalReason>.AlreadyDone(instance);
+    }
+
+    /// <summary>Gives the refusal reason for a failed lookup of the plan or the image a create names.</summary>
+    /// <param name="failure">Why the lookup failed.</param>
+    /// <param name="unknown">The reason when the platform holds no such plan or image.</param>
+    /// <returns>The reason.</returns>
+    private static PanelRefusalReason ReasonForLookup(HetznerFailure failure, PanelRefusalReason unknown)
+    {
+        return failure == HetznerFailure.NotFound ? unknown : HetznerErrors.ToRefusal(failure);
     }
 
     /// <summary>
-    /// Answers a create the platform refused. A refused name may be a concurrent attempt of the same service that won,
-    /// so the
-    /// name is looked up again before it is called taken.
+    /// Answers a create the platform refused. A refused name may be a concurrent attempt of
+    /// the same service that won, so the name is looked up again before it is called taken.
     /// </summary>
     /// <param name="api">The client of the project.</param>
     /// <param name="context">The create.</param>
@@ -335,7 +355,11 @@ internal sealed class HetznerLifecycleOperations
         }
 
         var after = await api.FindServerByNameAsync(context.Name, ct);
-        return after.Failure is null ? EarlierAttempt(after.Value,
-            context.Service.ServiceId) : Refused(PanelRefusalReason.NameInvalid);
+        if (after.Failure is not null)
+        {
+            return Refused(PanelRefusalReason.NameInvalid);
+        }
+
+        return EarlierAttempt(after.Value, context.Service.ServiceId);
     }
 }

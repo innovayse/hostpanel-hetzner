@@ -3,8 +3,8 @@ using System.Net;
 namespace Innovayse.Hostpanel.Plugins.HetznerCloud.Domain;
 
 /// <summary>
-/// Reads the addresses of a server. Hetzner Cloud reports the IPv6 of a server as its /64 network, and the server's own
-/// address is the first one in it, so the plugin builds that address from the network.
+/// Reads the addresses of a server. Hetzner Cloud reports the IPv6 of a server as its /64 network, and
+/// the server's own address is the first one in it, so the plugin builds that address from the network.
 /// </summary>
 public static class HetznerAddresses
 {
@@ -17,8 +17,8 @@ public static class HetznerAddresses
     /// <summary>Builds the primary IPv6 address of a server from the network text.</summary>
     /// <param name="network">The <c>ip</c> member of the server's IPv6 block, or <see langword="null"/>.</param>
     /// <returns>
-    /// The address, or <see langword="null"/> when the text is missing or not a /64 network written with a trailing
-    /// <c>::</c>.
+    /// The address, or <see langword="null"/> when the text is missing
+    /// or not a /64 network written with a trailing <c>::</c>.
     /// </returns>
     public static string? Ipv6From(string? network)
     {

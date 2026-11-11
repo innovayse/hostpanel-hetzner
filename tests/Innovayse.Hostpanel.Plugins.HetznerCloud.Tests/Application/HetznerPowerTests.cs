@@ -17,8 +17,10 @@ public sealed class HetznerPowerTests
     /// <returns>The context.</returns>
     private static PanelSuspendContext Suspend(FakeServer server)
     {
-        return new PanelSuspendContext(ProviderHarness.Server(),
-            ProviderHarness.Service(server.Id.ToString(System.Globalization.CultureInfo.InvariantCulture)), "overdue");
+        return new PanelSuspendContext(
+            ProviderHarness.Server(),
+            ProviderHarness.Service(server.Id.ToString(System.Globalization.CultureInfo.InvariantCulture)),
+            "overdue");
     }
 
     /// <summary>A server that is already running is a success and nothing is sent.</summary>
@@ -47,8 +49,8 @@ public sealed class HetznerPowerTests
     {
         var server = Harness.Cloud.AddServer("web-0142", status);
 
-        await Assert.ThrowsAsync<HetznerApiException>(()
-            => Harness.Provider.StartServerAsync(ProviderHarness.On(server), CancellationToken.None));
+        await Assert.ThrowsAsync<HetznerApiException>(
+            () => Harness.Provider.StartServerAsync(ProviderHarness.On(server), CancellationToken.None));
     }
 
     /// <summary>A reboot restarts a running server each time it is asked.</summary>
@@ -91,8 +93,8 @@ public sealed class HetznerPowerTests
         Assert.Equal("true", server.Labels["hostpanel-suspended"]);
         Assert.Equal("blue", server.Labels["team"]);
         Assert.Equal("42", server.Labels["hostpanel-service"]);
-        var order = Harness.Cloud.Requests.Where(request => request.Method != HttpMethod.Get).Select(request
-            => request.Method.Method).ToArray();
+        var changes = Harness.Cloud.Requests.Where(request => request.Method != HttpMethod.Get);
+        var order = changes.Select(request => request.Method.Method).ToArray();
         Assert.Equal(["PUT", "POST"], order);
     }
 
@@ -126,8 +128,8 @@ public sealed class HetznerPowerTests
     }
 
     /// <summary>
-    /// A suspended server can be neither restarted nor changed by the client: the operations are refused with
-    /// AccessDenied.
+    /// A suspended server can be neither restarted nor changed by
+    /// the client: the operations are refused with AccessDenied.
     /// </summary>
     [Fact]
     public async Task SuspendedServer_RefusesRebootPlanChangeRebuildPasswordAndConsole()
@@ -137,12 +139,15 @@ public sealed class HetznerPowerTests
         var context = ProviderHarness.On(server);
 
         var reboot = await Harness.Provider.RebootServerAsync(context, CancellationToken.None);
-        var plan = await Harness.Provider.ChangePlanAsync(new PanelChangePackageContext(context.Server,
-            context.Service, new PanelPackage("cx32")), CancellationToken.None);
-        var rebuild = await Harness.Provider.RebuildServerAsync(new VirtualServerRebuildContext(context.Server,
-            context.Service, "debian-12", "x"), CancellationToken.None);
-        var password = await Harness.Provider.ResetRootPasswordAsync(new PanelChangePasswordContext(context.Server,
-            context.Service, "x"), CancellationToken.None);
+        var plan = await Harness.Provider.ChangePlanAsync(
+            new PanelChangePackageContext(context.Server, context.Service, new PanelPackage("cx32")),
+            CancellationToken.None);
+        var rebuild = await Harness.Provider.RebuildServerAsync(
+            new VirtualServerRebuildContext(context.Server, context.Service, "debian-12", "x"),
+            CancellationToken.None);
+        var password = await Harness.Provider.ResetRootPasswordAsync(
+            new PanelChangePasswordContext(context.Server, context.Service, "x"),
+            CancellationToken.None);
         var console = await Harness.Provider.CreateConsoleSessionAsync(context, CancellationToken.None);
 
         Assert.Equal(PanelRefusalReason.AccessDenied, reboot.Reason);
@@ -154,8 +159,8 @@ public sealed class HetznerPowerTests
     }
 
     /// <summary>
-    /// A server the host never got a reference for, or a reference that is not a number, is a server the platform does
-    /// not hold; nothing is sent.
+    /// A server the host never got a reference for, or a reference that is
+    /// not a number, is a server the platform does not hold; nothing is sent.
     /// </summary>
     /// <param name="reference">The reference.</param>
     [Theory]

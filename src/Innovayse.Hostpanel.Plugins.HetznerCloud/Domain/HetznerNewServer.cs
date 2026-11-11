@@ -12,5 +12,9 @@ namespace Innovayse.Hostpanel.Plugins.HetznerCloud.Domain;
 /// <param name="SshPublicKey">
 /// An OpenSSH public key to authorize for the root user, or <see langword="null"/> for none.
 /// </param>
-public sealed record HetznerNewServer(string Name, string PlanName, string ImageName, int ServiceId,
+public sealed record HetznerNewServer(
+    string Name,
+    string PlanName,
+    string ImageName,
+    int ServiceId,
     string? SshPublicKey);

@@ -46,23 +46,24 @@ public sealed class PluginManifestTests
     }
 
     /// <summary>
-    /// The manifest promises the virtual server and the listing capabilities, and lists a well formed server module, as
-    /// the host requires.
+    /// The manifest promises the virtual server and the listing capabilities,
+    /// and lists a well formed server module, as the host requires.
     /// </summary>
     [Fact]
     public void Manifest_DeclaresTheVirtualServerCapabilitiesAndAServerModule()
     {
         var manifest = Load();
 
-        Assert.Equal(new[] { PluginCapabilities.VirtualServer, PluginCapabilities.VirtualServerList },
+        Assert.Equal(
+            new[] { PluginCapabilities.VirtualServer, PluginCapabilities.VirtualServerList },
             manifest.Capabilities.ToArray());
         Assert.Equal(new[] { "hetzner-cloud" }, manifest.ServerModules.ToArray());
         Assert.Empty(PluginServerModules.Validate(manifest.ServerModules));
     }
 
     /// <summary>
-    /// The entry point names the provider class, which implements exactly the interfaces the capabilities promise and
-    /// no panel contract.
+    /// The entry point names the provider class, which implements exactly
+    /// the interfaces the capabilities promise and no panel contract.
     /// </summary>
     [Fact]
     public void Manifest_EntryPointIsTheVirtualServerProvider()
@@ -77,8 +78,8 @@ public sealed class PluginManifestTests
     }
 
     /// <summary>
-    /// The provider has the one public constructor the host activates, and it takes the configuration and the transport
-    /// the host always hands over.
+    /// The provider has the one public constructor the host activates, and it
+    /// takes the configuration and the transport the host always hands over.
     /// </summary>
     [Fact]
     public void Provider_HasOnePublicConstructorThatTakesTheConfigurationAndTheTransport()
@@ -102,16 +103,17 @@ public sealed class PluginManifestTests
     {
         var assemblyVersion = typeof(HetznerCloudProvisioningProvider).Assembly.GetName().Version!;
 
-        Assert.Equal(Version.Parse(Load().Version), new Version(assemblyVersion.Major, assemblyVersion.Minor,
-            assemblyVersion.Build));
+        Assert.Equal(
+            Version.Parse(Load().Version),
+            new Version(assemblyVersion.Major, assemblyVersion.Minor, assemblyVersion.Build));
     }
 
     /// <summary>The plugin compiles against the SDK major the host requires.</summary>
     [Fact]
     public void Plugin_IsBuiltAgainstSdkThree()
     {
-        var sdk = typeof(HetznerCloudProvisioningProvider).Assembly.GetReferencedAssemblies().Single(name
-            => name.Name == "Hostpanel.Sdk");
+        var assembly = typeof(HetznerCloudProvisioningProvider).Assembly;
+        var sdk = assembly.GetReferencedAssemblies().Single(name => name.Name == "Hostpanel.Sdk");
 
         Assert.Equal(3, sdk.Version!.Major);
     }

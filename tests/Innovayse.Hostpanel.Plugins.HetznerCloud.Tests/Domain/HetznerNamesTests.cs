@@ -41,7 +41,7 @@ public sealed class HetznerNamesTests
     {
         Assert.True(HetznerNames.IsValid(new string('a', HetznerNames.MaxLabelLength)));
         Assert.False(HetznerNames.IsValid(new string('a', HetznerNames.MaxLabelLength + 1)));
-        Assert.False(HetznerNames.IsValid(string.Join('.', Enumerable.Repeat(new string('a',
-            HetznerNames.MaxLabelLength), 5))));
+        Assert.False(
+            HetznerNames.IsValid(string.Join('.', Enumerable.Repeat(new string('a', HetznerNames.MaxLabelLength), 5))));
     }
 }

@@ -57,8 +57,8 @@ internal static class RepositoryFiles
     /// </returns>
     public static (int Width, int Height)? WebpSize(byte[] bytes)
     {
-        if (bytes.Length < 30 || Encoding.ASCII.GetString(bytes, 0, 4) != "RIFF" || Encoding.ASCII.GetString(bytes, 8,
-            4) != "WEBP")
+        var isRiff = bytes.Length >= 30 && Encoding.ASCII.GetString(bytes, 0, 4) == "RIFF";
+        if (!isRiff || Encoding.ASCII.GetString(bytes, 8, 4) != "WEBP")
         {
             return null;
         }
@@ -77,8 +77,9 @@ internal static class RepositoryFiles
 
         if (chunk == "VP8X")
         {
-            return ((bytes[24] | (bytes[25] << 8) | (bytes[26] << 16)) + 1,
-                (bytes[27] | (bytes[28] << 8) | (bytes[29] << 16)) + 1);
+            var width = (bytes[24] | (bytes[25] << 8) | (bytes[26] << 16)) + 1;
+            var height = (bytes[27] | (bytes[28] << 8) | (bytes[29] << 16)) + 1;
+            return (width, height);
         }
 
         return null;

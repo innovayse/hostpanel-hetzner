@@ -13,8 +13,11 @@ public sealed class HetznerEndpointTests
     /// <param name="useSsl">The SSL setting.</param>
     /// <param name="token">The token, or <see langword="null"/>.</param>
     /// <returns>The server.</returns>
-    private static PanelServerConnection Saved(string host = ProviderHarness.Host, int? port = null,
-        bool useSsl = true, string? token = FakeHetznerCloud.Token)
+    private static PanelServerConnection Saved(
+        string host = ProviderHarness.Host,
+        int? port = null,
+        bool useSsl = true,
+        string? token = FakeHetznerCloud.Token)
     {
         return new PanelServerConnection(7, "cloud-one", host, null, port, useSsl, null, null, token);
     }
@@ -39,8 +42,8 @@ public sealed class HetznerEndpointTests
     }
 
     /// <summary>
-    /// A record that cannot be used gets no endpoint: no token, a space or a control character in it, no SSL, a bad
-    /// host name or a bad port.
+    /// A record that cannot be used gets no endpoint: no token, a space or
+    /// a control character in it, no SSL, a bad host name or a bad port.
     /// </summary>
     /// <param name="host">The host name.</param>
     /// <param name="port">The port.</param>
@@ -74,8 +77,8 @@ public sealed class HetznerEndpointTests
     }
 
     /// <summary>
-    /// The authorization is a bearer header, and neither the endpoint's text nor its header text elsewhere shows the
-    /// token.
+    /// The authorization is a bearer header, and neither the
+    /// endpoint's text nor its header text elsewhere shows the token.
     /// </summary>
     [Fact]
     public void Authorization_IsABearerHeaderAndToStringHidesTheToken()

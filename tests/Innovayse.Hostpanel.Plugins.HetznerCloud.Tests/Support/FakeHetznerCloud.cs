@@ -5,13 +5,10 @@ using System.Text.Json;
 namespace Innovayse.Hostpanel.Plugins.HetznerCloud.Tests.Support;
 
 /// <summary>
-/// A small Hetzner Cloud API written from its documentation: servers, server types, images and actions, kept in memory,
-/// with
-/// the token check and the error shapes the plugin depends on. It records every request. A test can force any answer
-/// through
-/// <see cref="Override"/>. A change takes effect at once and answers an action that needs <see cref="ActionPolls"/>
-/// reads
-/// before it reports success.
+/// A small Hetzner Cloud API written from its documentation: servers, server types, images and actions,
+/// kept in memory, with the token check and the error shapes the plugin depends on. It records every
+/// request. A test can force any answer through <see cref="Override"/>. A change takes effect at once
+/// and answers an action that needs <see cref="ActionPolls"/> reads before it reports success.
 /// </summary>
 internal sealed class FakeHetznerCloud : HttpMessageHandler
 {
@@ -26,6 +23,9 @@ internal sealed class FakeHetznerCloud : HttpMessageHandler
 
     /// <summary>The WebSocket address the fake issues for a console; synthetic.</summary>
     public const string ConsoleAddress = "wss://console.example.test/ws/abc123";
+
+    /// <summary>The page size the API uses when a request names none.</summary>
+    private const int DefaultPageSize = 25;
 
     /// <summary>The path prefix of the API.</summary>
     private const string Prefix = "/v1/";
@@ -56,8 +56,8 @@ internal sealed class FakeHetznerCloud : HttpMessageHandler
     public string? ActionError { get; set; }
 
     /// <summary>
-    /// Gets or sets a function that may answer a request in place of the fake, or return <see langword="null"/> to let
-    /// it through.
+    /// Gets or sets a function that may answer a request in place of
+    /// the fake, or return <see langword="null"/> to let it through.
     /// </summary>
     public Func<RecordedRequest, HttpResponseMessage?>? Override { get; set; }
 
@@ -72,8 +72,14 @@ internal sealed class FakeHetznerCloud : HttpMessageHandler
     /// <returns>The server.</returns>
     public FakeServer AddServer(string name, string status = "running", int? serviceId = 42, string typeName = "cx22")
     {
-        var server = new FakeServer { Id = _nextServerId++, Name = name, Status = status, TypeName = typeName,
-            DiskGigabytes = DiskOf(typeName) };
+        var server = new FakeServer
+        {
+            Id = _nextServerId++,
+            Name = name,
+            Status = status,
+            TypeName = typeName,
+            DiskGigabytes = DiskOf(typeName),
+        };
         if (serviceId is { } id)
         {
             server.Labels["hostpanel-service"] = id.ToString(System.Globalization.CultureInfo.InvariantCulture);
@@ -104,7 +110,8 @@ internal sealed class FakeHetznerCloud : HttpMessageHandler
     /// <param name="request">The request.</param>
     /// <param name="cancellationToken">Cancellation token.</param>
     /// <returns>The answer.</returns>
-    protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request,
+    protected override async Task<HttpResponseMessage> SendAsync(
+        HttpRequestMessage request,
         CancellationToken cancellationToken)
     {
         var uri = request.RequestUri ?? throw new InvalidOperationException("The request has no address.");
@@ -141,9 +148,8 @@ internal sealed class FakeHetznerCloud : HttpMessageHandler
     /// <returns>The answer.</returns>
     public static HttpResponseMessage Error(HttpStatusCode status, string code, string message = "synthetic message")
     {
-        return Json(status,
-            new Dictionary<string, object?> { ["error"] = new Dictionary<string, object?> { ["code"] = code,
-            ["message"] = message } });
+        var error = new Dictionary<string, object?> { ["code"] = code, ["message"] = message };
+        return Json(status, new Dictionary<string, object?> { ["error"] = error });
     }
 
     /// <summary>Builds a JSON answer.</summary>
@@ -152,8 +158,8 @@ internal sealed class FakeHetznerCloud : HttpMessageHandler
     /// <returns>The answer.</returns>
     public static HttpResponseMessage Json(HttpStatusCode status, object value)
     {
-        return new HttpResponseMessage(status) { Content = new StringContent(JsonSerializer.Serialize(value),
-            Encoding.UTF8, "application/json") };
+        var content = new StringContent(JsonSerializer.Serialize(value), Encoding.UTF8, "application/json");
+        return new HttpResponseMessage(status) { Content = content };
     }
 
     /// <summary>Reads a query string.</summary>
@@ -164,7 +170,8 @@ internal sealed class FakeHetznerCloud : HttpMessageHandler
         return query.TrimStart('?')
             .Split('&', StringSplitOptions.RemoveEmptyEntries)
             .Select(pair => pair.Split('=', 2))
-            .ToDictionary(parts => Uri.UnescapeDataString(parts[0]),
+            .ToDictionary(
+                parts => Uri.UnescapeDataString(parts[0]),
                 parts => parts.Length > 1 ? Uri.UnescapeDataString(parts[1]) : string.Empty);
     }
 
@@ -192,8 +199,14 @@ internal sealed class FakeHetznerCloud : HttpMessageHandler
             "cx42" => (8, 16),
             _ => (2, 4),
         };
-        return new Dictionary<string, object?> { ["name"] = name, ["cores"] = cores, ["memory"] = memory,
-            ["disk"] = DiskOf(name), ["deprecation"] = null };
+        return new Dictionary<string, object?>
+        {
+            ["name"] = name,
+            ["cores"] = cores,
+            ["memory"] = memory,
+            ["disk"] = DiskOf(name),
+            ["deprecation"] = null,
+        };
     }
 
     /// <summary>Describes a server.</summary>
@@ -240,9 +253,46 @@ internal sealed class FakeHetznerCloud : HttpMessageHandler
         {
             ["id"] = id,
             ["status"] = running ? "running" : failed ? "error" : "success",
-            ["error"] = failed ? new Dictionary<string, object?> { ["code"] = ActionError,
-                ["message"] = "synthetic" } : null,
+            ["error"] = failed ? ErrorJson(ActionError) : null,
         };
+    }
+
+    /// <summary>Reads a number from the query.</summary>
+    /// <param name="query">The request's arguments.</param>
+    /// <param name="name">The argument name.</param>
+    /// <param name="fallback">The value when the request names none.</param>
+    /// <returns>The number.</returns>
+    private static int QueryNumber(IReadOnlyDictionary<string, string> query, string name, int fallback)
+    {
+        return query.TryGetValue(name, out var text)
+            ? int.Parse(text, System.Globalization.CultureInfo.InvariantCulture)
+            : fallback;
+    }
+
+    /// <summary>
+    /// Keeps the items whose name equals the name filter of the request, or every item when it has none.
+    /// </summary>
+    /// <param name="all">Every item.</param>
+    /// <param name="request">The request.</param>
+    /// <returns>The items.</returns>
+    private static List<Dictionary<string, object?>> ByName(
+        List<Dictionary<string, object?>> all,
+        RecordedRequest request)
+    {
+        if (!request.Query.TryGetValue("name", out var name))
+        {
+            return all;
+        }
+
+        return all.Where(item => (string?)item["name"] == name).ToList();
+    }
+
+    /// <summary>Describes an error as the API gives it inside a failed action.</summary>
+    /// <param name="code">The error code.</param>
+    /// <returns>The description.</returns>
+    private static Dictionary<string, object?> ErrorJson(string? code)
+    {
+        return new Dictionary<string, object?> { ["code"] = code, ["message"] = "synthetic" };
     }
 
     /// <summary>Builds a list answer.</summary>
@@ -250,13 +300,13 @@ internal sealed class FakeHetznerCloud : HttpMessageHandler
     /// <param name="all">Every item.</param>
     /// <param name="query">The request's arguments.</param>
     /// <returns>The answer, holding the requested page.</returns>
-    private static HttpResponseMessage Page(string key, List<Dictionary<string, object?>> all,
+    private static HttpResponseMessage Page(
+        string key,
+        List<Dictionary<string, object?>> all,
         IReadOnlyDictionary<string, string> query)
     {
-        var page = query.TryGetValue("page", out var p) ? int.Parse(p,
-            System.Globalization.CultureInfo.InvariantCulture) : 1;
-        var size = query.TryGetValue("per_page", out var s) ? int.Parse(s,
-            System.Globalization.CultureInfo.InvariantCulture) : 25;
+        var page = QueryNumber(query, "page", 1);
+        var size = QueryNumber(query, "per_page", DefaultPageSize);
         var items = all.Skip((page - 1) * size).Take(size).ToList();
         var last = page * size >= all.Count;
         return Json(
@@ -266,8 +316,12 @@ internal sealed class FakeHetznerCloud : HttpMessageHandler
                 [key] = items,
                 ["meta"] = new Dictionary<string, object?>
                 {
-                    ["pagination"] = new Dictionary<string, object?> { ["page"] = page,
-                        ["next_page"] = last ? null : page + 1, ["total_entries"] = all.Count },
+                    ["pagination"] = new Dictionary<string, object?>
+                    {
+                        ["page"] = page,
+                        ["next_page"] = last ? null : page + 1,
+                        ["total_entries"] = all.Count,
+                    },
                 },
             });
     }
@@ -282,12 +336,13 @@ internal sealed class FakeHetznerCloud : HttpMessageHandler
         {
             ("GET", ["servers"]) => ListServers(request),
             ("POST", ["servers"]) => CreateServer(request),
-            ("GET", ["servers", var id]) => WithServer(id, server => Json(HttpStatusCode.OK,
-                new Dictionary<string, object?> { ["server"] = ServerJson(server) })),
+            ("GET", ["servers", var id]) => WithServer(
+                id,
+                server => Json(HttpStatusCode.OK, new Dictionary<string, object?> { ["server"] = ServerJson(server) })),
             ("PUT", ["servers", var id]) => WithServer(id, server => SetLabels(server, request)),
             ("DELETE", ["servers", var id]) => WithServer(id, DeleteServer),
-            ("POST", ["servers", var id, "actions", var action]) => WithServer(id, server => RunAction(server, action,
-                request)),
+            ("POST", ["servers", var id, "actions", var action]) => WithServer(
+                id, server => RunAction(server, action, request)),
             ("GET", ["actions", var id]) => ReadAction(id),
             ("GET", ["server_types"]) => ListTypes(request),
             ("GET", ["images"]) => ListImages(request),
@@ -311,9 +366,12 @@ internal sealed class FakeHetznerCloud : HttpMessageHandler
     /// <returns>The answer.</returns>
     private HttpResponseMessage ListServers(RecordedRequest request)
     {
-        var all = Servers.Values.OrderBy(server => server.Id).Where(server => !request.Query.TryGetValue("name",
-            out var name) || server.Name == name);
-        return Page("servers", all.Select(server => ServerJson(server)).ToList(), request.Query);
+        var all = Servers.Values
+            .OrderBy(server => server.Id)
+            .Where(server => !request.Query.TryGetValue("name", out var name) || server.Name == name)
+            .Select(server => ServerJson(server))
+            .ToList();
+        return Page("servers", all, request.Query);
     }
 
     /// <summary>Lists the server types; one is deprecated and never listed as orderable.</summary>
@@ -325,13 +383,12 @@ internal sealed class FakeHetznerCloud : HttpMessageHandler
         var old = TypeJson("cx11");
         old["deprecation"] = new Dictionary<string, object?> { ["announced"] = "2026-01-01T00:00:00+00:00" };
         all.Add(old);
-        return Page("server_types", all.Where(item => !request.Query.TryGetValue("name",
-            out var name) || (string?)item["name"] == name).ToList(), request.Query);
+        return Page("server_types", ByName(all, request), request.Query);
     }
 
     /// <summary>
-    /// Lists the system images; one is deprecated and one is listed twice, as an image for each processor architecture
-    /// is.
+    /// Lists the system images; one is deprecated and one is listed
+    /// twice, as an image for each processor architecture is.
     /// </summary>
     /// <param name="request">The request.</param>
     /// <returns>The answer.</returns>
@@ -344,8 +401,7 @@ internal sealed class FakeHetznerCloud : HttpMessageHandler
             Image("debian-12", "Debian 12", null),
             Image("ubuntu-18.04", "Ubuntu 18.04", "2023-06-01T00:00:00+00:00"),
         };
-        return Page("images", all.Where(item => !request.Query.TryGetValue("name",
-            out var name) || (string?)item["name"] == name).ToList(), request.Query);
+        return Page("images", ByName(all, request), request.Query);
     }
 
     /// <summary>Describes an image.</summary>
@@ -355,8 +411,13 @@ internal sealed class FakeHetznerCloud : HttpMessageHandler
     /// <returns>The description as the API gives it.</returns>
     private static Dictionary<string, object?> Image(string name, string description, string? deprecated)
     {
-        return new Dictionary<string, object?> { ["name"] = name, ["description"] = description,
-            ["deprecated"] = deprecated, ["type"] = "system" };
+        return new Dictionary<string, object?>
+        {
+            ["name"] = name,
+            ["description"] = description,
+            ["deprecated"] = deprecated,
+            ["type"] = "system",
+        };
     }
 
     /// <summary>Creates a server from the body of a create call.</summary>
@@ -398,8 +459,8 @@ internal sealed class FakeHetznerCloud : HttpMessageHandler
     private static HttpResponseMessage SetLabels(FakeServer server, RecordedRequest request)
     {
         using var body = JsonDocument.Parse(request.Body);
-        server.Labels = body.RootElement.GetProperty("labels").EnumerateObject().ToDictionary(label => label.Name,
-            label => label.Value.GetString() ?? string.Empty);
+        var labels = body.RootElement.GetProperty("labels").EnumerateObject();
+        server.Labels = labels.ToDictionary(label => label.Name, label => label.Value.GetString() ?? string.Empty);
         return Json(HttpStatusCode.OK, new Dictionary<string, object?> { ["server"] = ServerJson(server) });
     }
 

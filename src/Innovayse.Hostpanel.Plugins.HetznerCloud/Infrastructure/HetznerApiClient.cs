@@ -11,12 +11,10 @@ using Microsoft.Extensions.Logging;
 namespace Innovayse.Hostpanel.Plugins.HetznerCloud.Infrastructure;
 
 /// <summary>
-/// Calls one Hetzner Cloud project over the client the host's transport provides. Reads are GET; every change is a
-/// POST,
-/// PUT or DELETE with a JSON body, so no secret is ever in an address. A call that starts an action returns only after
-/// the
-/// action ended; a clear, final refusal is a failed result, and any other unexpected answer is thrown (see
-/// <see cref="HetznerSender"/> and <see cref="HetznerActionWaiter"/>).
+/// Calls one Hetzner Cloud project over the client the host's transport provides. Reads are GET; every
+/// change is a POST, PUT or DELETE with a JSON body, so no secret is ever in an address. A call that starts
+/// an action returns only after the action ended; a clear, final refusal is a failed result, and any other
+/// unexpected answer is thrown (see <see cref="HetznerSender"/> and <see cref="HetznerActionWaiter"/>).
 /// </summary>
 internal sealed class HetznerApiClient : IHetznerApi
 {
@@ -40,26 +38,35 @@ internal sealed class HetznerApiClient : IHetznerApi
     /// <inheritdoc/>
     public async Task<HetznerResult<HetznerServer>> GetServerAsync(long id, CancellationToken ct)
     {
-        var reply = await _sender.SendAsync<HetznerServerEnvelopeWire>(HetznerCall.Get(HetznerOperations.GetServer,
-            HetznerPaths.Server(id), []), ct);
-        return reply.Failure is { } failure
-            ? HetznerResult<HetznerServer>.Fail(failure)
-            : HetznerResult<HetznerServer>.Accept(HetznerWireMapper.ToServer(reply.Value.Server));
+        var call = HetznerCall.Get(HetznerOperations.GetServer, HetznerPaths.Server(id), []);
+        var reply = await _sender.SendAsync<HetznerServerEnvelopeWire>(call, ct);
+        if (reply.Failure is { } failure)
+        {
+            return HetznerResult<HetznerServer>.Fail(failure);
+        }
+
+        return HetznerResult<HetznerServer>.Accept(HetznerWireMapper.ToServer(reply.Value.Server));
     }
 
     /// <inheritdoc/>
     public async Task<HetznerResult<HetznerServer>> FindServerByNameAsync(string name, CancellationToken ct)
     {
-        var call = HetznerCall.Get(HetznerOperations.FindServer, HetznerPaths.Servers, [Pair(HetznerQuery.Name, name)]);
+        var filter = new List<KeyValuePair<string, string>> { Pair(HetznerQuery.Name, name) };
+        var call = HetznerCall.Get(HetznerOperations.FindServer, HetznerPaths.Servers, filter);
         var reply = await _sender.SendAsync<HetznerServersWire>(call, ct);
         if (reply.Failure is { } failure)
         {
             return HetznerResult<HetznerServer>.Fail(failure);
         }
 
-        var found = HetznerWireMapper.ToServerPage(reply.Value).Items.FirstOrDefault(server => server.Name == name);
-        return found is null ? HetznerResult<HetznerServer>.Fail(HetznerFailure.NotFound)
-            : HetznerResult<HetznerServer>.Accept(found);
+        var servers = HetznerWireMapper.ToServerPage(reply.Value).Items;
+        var found = servers.FirstOrDefault(server => server.Name == name);
+        if (found is null)
+        {
+            return HetznerResult<HetznerServer>.Fail(HetznerFailure.NotFound);
+        }
+
+        return HetznerResult<HetznerServer>.Accept(found);
     }
 
     /// <inheritdoc/>
@@ -107,10 +114,13 @@ internal sealed class HetznerApiClient : IHetznerApi
             SystemImages(),
             HetznerWireMapper.ToImagePage,
             ct);
-        return images.Failure is { } failure
-            ? HetznerResult<IReadOnlyList<VirtualServerImage>>.Fail(failure)
-            : HetznerResult<IReadOnlyList<VirtualServerImage>>.Accept(images.Value.DistinctBy(image
-                => image.Id).ToList());
+        if (images.Failure is { } failure)
+        {
+            return HetznerResult<IReadOnlyList<VirtualServerImage>>.Fail(failure);
+        }
+
+        var distinct = images.Value.DistinctBy(image => image.Id).ToList();
+        return HetznerResult<IReadOnlyList<VirtualServerImage>>.Accept(distinct);
     }
 
     /// <inheritdoc/>
@@ -126,14 +136,20 @@ internal sealed class HetznerApiClient : IHetznerApi
     }
 
     /// <inheritdoc/>
-    public async Task<HetznerResult<HetznerCreatedServer>> CreateServerAsync(HetznerNewServer server,
+    public async Task<HetznerResult<HetznerCreatedServer>> CreateServerAsync(
+        HetznerNewServer server,
         CancellationToken ct)
     {
         var userData = server.SshPublicKey is null ? null : HetznerUserData.AuthorizeRootKey(server.SshPublicKey);
-        var body = new HetznerCreateServerWire(server.Name, server.PlanName, server.ImageName,
-            HetznerLabels.ForNewServer(server.ServiceId), true, userData);
-        var reply = await _sender.SendAsync<HetznerCommandReplyWire>(HetznerCall.Post(HetznerOperations.CreateServer,
-            HetznerPaths.Servers, body), ct);
+        var body = new HetznerCreateServerWire(
+            server.Name,
+            server.PlanName,
+            server.ImageName,
+            HetznerLabels.ForNewServer(server.ServiceId),
+            true,
+            userData);
+        var call = HetznerCall.Post(HetznerOperations.CreateServer, HetznerPaths.Servers, body);
+        var reply = await _sender.SendAsync<HetznerCommandReplyWire>(call, ct);
         if (reply.Failure is { } failure)
         {
             return HetznerResult<HetznerCreatedServer>.Fail(failure);
@@ -146,29 +162,29 @@ internal sealed class HetznerApiClient : IHetznerApi
             await _waiter.WaitAsync(next, ct);
         }
 
-        return HetznerResult<HetznerCreatedServer>.Accept(new HetznerCreatedServer(created,
-            new HetznerRootPassword(reply.Value.RootPassword)));
+        var password = new HetznerRootPassword(reply.Value.RootPassword);
+        return HetznerResult<HetznerCreatedServer>.Accept(new HetznerCreatedServer(created, password));
     }
 
     /// <inheritdoc/>
     public Task<HetznerResult> PowerOnAsync(long id, CancellationToken ct)
     {
-        return RunAsync(HetznerCall.Post(HetznerOperations.PowerOn, HetznerPaths.ServerAction(id,
-            HetznerPaths.PowerOn), null), ct);
+        var path = HetznerPaths.ServerAction(id, HetznerPaths.PowerOn);
+        return RunAsync(HetznerCall.Post(HetznerOperations.PowerOn, path, null), ct);
     }
 
     /// <inheritdoc/>
     public Task<HetznerResult> PowerOffAsync(long id, CancellationToken ct)
     {
-        return RunAsync(HetznerCall.Post(HetznerOperations.PowerOff, HetznerPaths.ServerAction(id,
-            HetznerPaths.PowerOff), null), ct);
+        var path = HetznerPaths.ServerAction(id, HetznerPaths.PowerOff);
+        return RunAsync(HetznerCall.Post(HetznerOperations.PowerOff, path, null), ct);
     }
 
     /// <inheritdoc/>
     public Task<HetznerResult> RebootAsync(long id, CancellationToken ct)
     {
-        return RunAsync(HetznerCall.Post(HetznerOperations.Reboot, HetznerPaths.ServerAction(id, HetznerPaths.Reboot),
-            null), ct);
+        var path = HetznerPaths.ServerAction(id, HetznerPaths.Reboot);
+        return RunAsync(HetznerCall.Post(HetznerOperations.Reboot, path, null), ct);
     }
 
     /// <inheritdoc/>
@@ -178,7 +194,9 @@ internal sealed class HetznerApiClient : IHetznerApi
     }
 
     /// <inheritdoc/>
-    public async Task<HetznerResult> SetLabelsAsync(long id, IReadOnlyDictionary<string, string> labels,
+    public async Task<HetznerResult> SetLabelsAsync(
+        long id,
+        IReadOnlyDictionary<string, string> labels,
         CancellationToken ct)
     {
         var call = HetznerCall.Put(HetznerOperations.SetLabels, HetznerPaths.Server(id), new HetznerLabelsWire(labels));
@@ -189,31 +207,31 @@ internal sealed class HetznerApiClient : IHetznerApi
     /// <inheritdoc/>
     public Task<HetznerResult> ChangePlanAsync(long id, string planName, CancellationToken ct)
     {
-        var call = HetznerCall.Post(HetznerOperations.ChangePlan, HetznerPaths.ServerAction(id,
-            HetznerPaths.ChangeType), new HetznerChangeTypeWire(planName, true));
+        var path = HetznerPaths.ServerAction(id, HetznerPaths.ChangeType);
+        var call = HetznerCall.Post(HetznerOperations.ChangePlan, path, new HetznerChangeTypeWire(planName, true));
         return RunAsync(call, ct);
     }
 
     /// <inheritdoc/>
     public Task<HetznerResult<HetznerRootPassword>> RebuildAsync(long id, string imageName, CancellationToken ct)
     {
-        var call = HetznerCall.Post(HetznerOperations.Rebuild, HetznerPaths.ServerAction(id, HetznerPaths.Rebuild),
-            new HetznerRebuildWire(imageName));
+        var path = HetznerPaths.ServerAction(id, HetznerPaths.Rebuild);
+        var call = HetznerCall.Post(HetznerOperations.Rebuild, path, new HetznerRebuildWire(imageName));
         return RunForPasswordAsync(call, ct);
     }
 
     /// <inheritdoc/>
     public Task<HetznerResult<HetznerRootPassword>> ResetPasswordAsync(long id, CancellationToken ct)
     {
-        return RunForPasswordAsync(HetznerCall.Post(HetznerOperations.ResetPassword, HetznerPaths.ServerAction(id,
-            HetznerPaths.ResetPassword), null), ct);
+        var path = HetznerPaths.ServerAction(id, HetznerPaths.ResetPassword);
+        return RunForPasswordAsync(HetznerCall.Post(HetznerOperations.ResetPassword, path, null), ct);
     }
 
     /// <inheritdoc/>
     public async Task<HetznerResult<HetznerConsole>> RequestConsoleAsync(long id, CancellationToken ct)
     {
-        var call = HetznerCall.Post(HetznerOperations.RequestConsole, HetznerPaths.ServerAction(id,
-            HetznerPaths.RequestConsole), null);
+        var path = HetznerPaths.ServerAction(id, HetznerPaths.RequestConsole);
+        var call = HetznerCall.Post(HetznerOperations.RequestConsole, path, null);
         var reply = await _sender.SendAsync<HetznerCommandReplyWire>(call, ct);
         return reply.Failure is { } failure
             ? HetznerResult<HetznerConsole>.Fail(failure)
@@ -270,8 +288,8 @@ internal sealed class HetznerApiClient : IHetznerApi
     }
 
     /// <summary>
-    /// Reads every page of a list, following the platform's own page numbers, for at most
-    /// <see cref="HetznerPaging.MaxPages"/> pages.
+    /// Reads every page of a list, following the platform's own page
+    /// numbers, for at most <see cref="HetznerPaging.MaxPages"/> pages.
     /// </summary>
     /// <typeparam name="TWire">The shape of one page answer.</typeparam>
     /// <typeparam name="TItem">The kind of item the list holds.</typeparam>
@@ -282,8 +300,8 @@ internal sealed class HetznerApiClient : IHetznerApi
     /// <param name="ct">Cancellation token.</param>
     /// <returns>Every item.</returns>
     /// <exception cref="HetznerApiException">
-    /// The list goes on for more than <see cref="HetznerPaging.MaxPages"/> pages, or the next page does not move
-    /// forward.
+    /// The list goes on for more than <see cref="HetznerPaging.MaxPages"/>
+    /// pages, or the next page does not move forward.
     /// </exception>
     private async Task<HetznerResult<IReadOnlyList<TItem>>> ReadAllAsync<TWire, TItem>(
         string operation,
@@ -363,7 +381,7 @@ internal sealed class HetznerApiClient : IHetznerApi
     /// <exception cref="HetznerApiException">The answer holds no action, or the action did not succeed.</exception>
     private async Task WaitForAsync(string operation, HetznerCommandReplyWire reply, CancellationToken ct)
     {
-        await _waiter.WaitAsync(reply.Action ?? throw new HetznerApiException(operation, "the answer holds no action"),
-            ct);
+        var action = reply.Action ?? throw new HetznerApiException(operation, "the answer holds no action");
+        await _waiter.WaitAsync(action, ct);
     }
 }

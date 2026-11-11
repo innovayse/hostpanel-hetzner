@@ -59,11 +59,10 @@ public sealed record HetznerServer(
             {
                 HetznerServerStatus.Running => VirtualServerPowerState.Running,
                 HetznerServerStatus.Off => VirtualServerPowerState.Stopped,
-                HetznerServerStatus.Initializing
-                    or HetznerServerStatus.Starting
-                    or HetznerServerStatus.Migrating
-                    or HetznerServerStatus.Rebuilding
-                    => VirtualServerPowerState.Provisioning,
+                HetznerServerStatus.Initializing => VirtualServerPowerState.Provisioning,
+                HetznerServerStatus.Starting => VirtualServerPowerState.Provisioning,
+                HetznerServerStatus.Migrating => VirtualServerPowerState.Provisioning,
+                HetznerServerStatus.Rebuilding => VirtualServerPowerState.Provisioning,
                 _ => null,
             };
         }

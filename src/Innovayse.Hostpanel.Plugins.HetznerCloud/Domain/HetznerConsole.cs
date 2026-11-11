@@ -3,14 +3,13 @@ using System.Text;
 namespace Innovayse.Hostpanel.Plugins.HetznerCloud.Domain;
 
 /// <summary>
-/// A console session of a server. Whoever holds the address controls the server, so it is a secret: the generated
-/// <c>ToString</c> prints it masked.
+/// A console session of a server. Whoever holds the address controls the
+/// server, so it is a secret: the generated <c>ToString</c> prints it masked.
 /// </summary>
 /// <param name="Url">
 /// The WebSocket address of the console with the one time VNC password in its fragment,
-/// <c>wss://host/path#password=value</c>.
-/// The fragment is never sent to a server, so the console page of the host can split it off and use it as the VNC
-/// password.
+/// <c>wss://host/path#password=value</c>. The fragment is never sent to a server, so
+/// the console page of the host can split it off and use it as the VNC password.
 /// </param>
 public sealed record HetznerConsole(string Url)
 {
@@ -27,8 +26,8 @@ public sealed record HetznerConsole(string Url)
     /// <param name="webSocketAddress">The <c>wss_url</c> member.</param>
     /// <param name="password">The <c>password</c> member, the one time VNC password.</param>
     /// <returns>
-    /// The console, or <see langword="null"/> when the address is not an absolute <c>wss</c> address without a
-    /// fragment, or the password is empty.
+    /// The console, or <see langword="null"/> when the address is not an
+    /// absolute <c>wss</c> address without a fragment, or the password is empty.
     /// </returns>
     public static HetznerConsole? From(string? webSocketAddress, string? password)
     {

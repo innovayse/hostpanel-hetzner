@@ -1,13 +1,11 @@
 namespace Innovayse.Hostpanel.Plugins.HetznerCloud.Domain.Exceptions;
 
 /// <summary>
-/// An answer or a state of Hetzner Cloud that leaves the outcome of an operation unknown: a rate limit, a locked
-/// server, a
-/// server error, an answer that is not the platform's JSON, an action that failed or did not finish in time, or a
-/// server in
-/// the middle of another change. The host treats the operation as unfinished and retries it. The message names the
-/// operation, the HTTP status and a short problem, and nothing else: no response body, no address, no token and no
-/// name.
+/// An answer or a state of Hetzner Cloud that leaves the outcome of an operation unknown: a rate
+/// limit, a locked server, a server error, an answer that is not the platform's JSON, an action that
+/// failed or did not finish in time, or a server in the middle of another change. The host treats
+/// the operation as unfinished and retries it. The message names the operation, the HTTP status and
+/// a short problem, and nothing else: no response body, no address, no token and no name.
 /// </summary>
 public sealed class HetznerApiException : Exception
 {

@@ -9,8 +9,8 @@ using Innovayse.Hostpanel.Plugins.HetznerCloud.Domain.Exceptions;
 namespace Innovayse.Hostpanel.Plugins.HetznerCloud.Application;
 
 /// <summary>
-/// What every operation on an existing server shares: reading the server the host's reference names, turning a failure
-/// into an outcome, and refusing to act on a server that is in the middle of another change.
+/// What every operation on an existing server shares: reading the server the host's reference names, turning
+/// a failure into an outcome, and refusing to act on a server that is in the middle of another change.
 /// </summary>
 internal static class HetznerServerAccess
 {
@@ -19,10 +19,12 @@ internal static class HetznerServerAccess
     /// <param name="service">The service; its reference is the platform's id of the server.</param>
     /// <param name="ct">Cancellation token.</param>
     /// <returns>
-    /// The server, or <c>NotFound</c> when the reference is not one the plugin issued or the project holds no such
-    /// server.
+    /// The server, or <c>NotFound</c> when the reference is not
+    /// one the plugin issued or the project holds no such server.
     /// </returns>
-    public static Task<HetznerResult<HetznerServer>> LoadAsync(IHetznerApi api, PanelService service,
+    public static Task<HetznerResult<HetznerServer>> LoadAsync(
+        IHetznerApi api,
+        PanelService service,
         CancellationToken ct)
     {
         return HetznerReferences.TryParse(service.ProvisioningRef, out var id)
@@ -35,8 +37,12 @@ internal static class HetznerServerAccess
     /// <returns><c>NotFound</c> for a missing server, otherwise a refusal.</returns>
     public static PanelActionResult ActionFor(HetznerFailure failure)
     {
-        return failure == HetznerFailure.NotFound ? PanelActionResult.NotFound()
-            : PanelActionResult.Refused(HetznerErrors.ToRefusal(failure));
+        if (failure == HetznerFailure.NotFound)
+        {
+            return PanelActionResult.NotFound();
+        }
+
+        return PanelActionResult.Refused(HetznerErrors.ToRefusal(failure));
     }
 
     /// <summary>Turns the result of a call that returns no value into the answer of an operation.</summary>
@@ -74,8 +80,8 @@ internal static class HetznerServerAccess
     /// <summary>Makes sure a server is running or off, the two states an operation can act on.</summary>
     /// <param name="server">The server.</param>
     /// <exception cref="HetznerApiException">
-    /// The server is being created, started, stopped, moved, rebuilt or deleted, or its status is unknown. The host
-    /// retries the operation when the platform has finished.
+    /// The server is being created, started, stopped, moved, rebuilt or deleted, or its
+    /// status is unknown. The host retries the operation when the platform has finished.
     /// </exception>
     public static void RequireSettled(HetznerServer server)
     {

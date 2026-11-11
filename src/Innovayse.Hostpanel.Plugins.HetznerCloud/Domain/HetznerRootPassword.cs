@@ -3,9 +3,8 @@ using System.Text;
 namespace Innovayse.Hostpanel.Plugins.HetznerCloud.Domain;
 
 /// <summary>
-/// A root password Hetzner Cloud generated. It is a secret: the generated <c>ToString</c> prints it masked, so a log
-/// line or a
-/// failed assertion cannot leak it.
+/// A root password Hetzner Cloud generated. It is a secret: the generated
+/// <c>ToString</c> prints it masked, so a log line or a failed assertion cannot leak it.
 /// </summary>
 /// <param name="Value">
 /// The password, or <see langword="null"/> when the platform generated none (for example when a key was given).

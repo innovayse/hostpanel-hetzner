@@ -60,8 +60,8 @@ public sealed class HetznerErrorsTests
     }
 
     /// <summary>
-    /// A missing resource is not a refusal: asking for its reason throws, so no caller can turn it into one by
-    /// accident.
+    /// A missing resource is not a refusal: asking for its reason
+    /// throws, so no caller can turn it into one by accident.
     /// </summary>
     [Fact]
     public void ToRefusal_NotFound_Throws()

@@ -1,3 +1,4 @@
+using System.Diagnostics.CodeAnalysis;
 using System.Net.Http.Headers;
 using Hostpanel.Sdk.Plugins.Provisioning;
 using Innovayse.Hostpanel.Plugins.HetznerCloud.Domain;
@@ -5,11 +6,9 @@ using Innovayse.Hostpanel.Plugins.HetznerCloud.Domain;
 namespace Innovayse.Hostpanel.Plugins.HetznerCloud.Infrastructure.Configuration;
 
 /// <summary>
-/// Where one Hetzner Cloud API answers and the project token the plugin signs its requests with. The token goes only in
-/// the
-/// authorization header, never in an address, and never appears in <see cref="ToString"/>. The plugin sends a token
-/// over
-/// HTTPS only: a server saved without SSL gets no endpoint, so the token can never travel in clear text.
+/// Where one Hetzner Cloud API answers and the project token the plugin signs its requests with. The token goes only
+/// in the authorization header, never in an address, and never appears in <see cref="ToString"/>. The plugin sends a
+/// token over HTTPS only: a server saved without SSL gets no endpoint, so the token can never travel in clear text.
 /// </summary>
 public sealed class HetznerEndpoint
 {
@@ -36,13 +35,12 @@ public sealed class HetznerEndpoint
     /// The server: host name, optional port, the SSL setting and the API token that holds the project token.
     /// </param>
     /// <returns>
-    /// The endpoint, or <see langword="null"/> when there is no token, the token holds a space or a control character,
-    /// the server is not saved with SSL, or the host name or the port cannot be used.
+    /// The endpoint, or <see langword="null"/> when there is no token, the token holds a space or a
+    /// control character, the server is not saved with SSL, or the host name or the port cannot be used.
     /// </returns>
     public static HetznerEndpoint? TryCreate(PanelServerConnection server)
     {
-        if (!server.UseSsl || string.IsNullOrWhiteSpace(server.ApiToken)
-            || server.ApiToken.Any(character => char.IsWhiteSpace(character) || char.IsControl(character)))
+        if (!server.UseSsl || !IsUsableToken(server.ApiToken))
         {
             return null;
         }
@@ -60,6 +58,15 @@ public sealed class HetznerEndpoint
 
         var baseAddress = new UriBuilder(Uri.UriSchemeHttps, server.Hostname, port).Uri;
         return new HetznerEndpoint(baseAddress, server.ApiToken);
+    }
+
+    /// <summary>Tells whether a saved token can be sent: present, with no space and no control character.</summary>
+    /// <param name="token">The token, or <see langword="null"/> when none is saved.</param>
+    /// <returns><see langword="true"/> when the token is usable in an authorization header.</returns>
+    private static bool IsUsableToken([NotNullWhen(true)] string? token)
+    {
+        return !string.IsNullOrWhiteSpace(token)
+            && !token.Any(character => char.IsWhiteSpace(character) || char.IsControl(character));
     }
 
     /// <summary>Builds the address of a call.</summary>

@@ -1,9 +1,9 @@
 namespace Innovayse.Hostpanel.Plugins.HetznerCloud.Domain.Enums;
 
 /// <summary>
-/// The final answers of Hetzner Cloud that the plugin turns into an outcome instead of an exception. Every other answer
-/// (a rate limit, a locked server, a server error, an unknown code) leaves the result unknown and is thrown. The values
-/// start at 1.
+/// The final answers of Hetzner Cloud that the plugin turns into an outcome instead of
+/// an exception. Every other answer (a rate limit, a locked server, a server error, an
+/// unknown code) leaves the result unknown and is thrown. The values start at 1.
 /// </summary>
 public enum HetznerFailure
 {

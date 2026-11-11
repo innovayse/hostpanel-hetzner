@@ -17,5 +17,6 @@ internal sealed record HetznerCreateServerWire(
     [property: JsonPropertyName("image")] string Image,
     [property: JsonPropertyName("labels")] IReadOnlyDictionary<string, string> Labels,
     [property: JsonPropertyName("start_after_create")] bool StartAfterCreate,
-    [property: JsonPropertyName("user_data"),
-        JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? UserData);
+    [property: JsonPropertyName("user_data")]
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    string? UserData);

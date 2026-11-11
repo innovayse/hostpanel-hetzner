@@ -6,12 +6,14 @@ using Innovayse.Hostpanel.Plugins.HetznerCloud.Infrastructure.Dtos;
 namespace Innovayse.Hostpanel.Plugins.HetznerCloud.Infrastructure;
 
 /// <summary>
-/// The one place the platform's JSON shapes become Domain types. A member the plugin cannot do without (a server's id,
-/// name
-/// or server type) that is missing means the answer is not the platform's, and is thrown instead of guessed.
+/// The one place the platform's JSON shapes become Domain types. A member the plugin cannot do without (a server's
+/// id, name or server type) that is missing means the answer is not the platform's, and is thrown instead of guessed.
 /// </summary>
 internal static class HetznerWireMapper
 {
+    /// <summary>The problem reported for a server the plugin cannot identify.</summary>
+    private const string MissingServer = "the answer holds a server without an id, a name or a server type";
+
     /// <summary>Maps a server.</summary>
     /// <param name="wire">
     /// The server as the platform described it, or <see langword="null"/> when the answer held none.
@@ -21,10 +23,14 @@ internal static class HetznerWireMapper
     public static HetznerServer ToServer(HetznerServerWire? wire)
     {
         var serverType = wire?.ServerType;
-        if (wire is null || wire.Id <= 0 || string.IsNullOrEmpty(wire.Name) || serverType is null
-            || string.IsNullOrEmpty(serverType.Name))
+        if (wire is null || wire.Id <= 0 || string.IsNullOrEmpty(wire.Name))
         {
-            throw new HetznerApiException("the answer holds a server without an id, a name or a server type");
+            throw new HetznerApiException(MissingServer);
+        }
+
+        if (serverType is null || string.IsNullOrEmpty(serverType.Name))
+        {
+            throw new HetznerApiException(MissingServer);
         }
 
         IReadOnlyDictionary<string, string> labels = wire.Labels ?? new Dictionary<string, string>();
@@ -54,13 +60,14 @@ internal static class HetznerWireMapper
             return null;
         }
 
-        return new VirtualServerPlan(wire.Name, wire.Cores, HetznerSizes.ToBytes(wire.Memory),
-            HetznerSizes.ToBytes(wire.Disk));
+        var memory = HetznerSizes.ToBytes(wire.Memory);
+        var disk = HetznerSizes.ToBytes(wire.Disk);
+        return new VirtualServerPlan(wire.Name, wire.Cores, memory, disk);
     }
 
     /// <summary>
-    /// Maps a system image. Its name is its id: the name is what a create and a rebuild take, and it stays valid when
-    /// the platform replaces the image by a newer build.
+    /// Maps a system image. Its name is its id: the name is what a create and a rebuild
+    /// take, and it stays valid when the platform replaces the image by a newer build.
     /// </summary>
     /// <param name="wire">The image.</param>
     /// <returns>The image, or <see langword="null"/> for an image without a name or one that is deprecated.</returns>
@@ -71,8 +78,8 @@ internal static class HetznerWireMapper
             return null;
         }
 
-        return new VirtualServerImage(wire.Name,
-            string.IsNullOrWhiteSpace(wire.Description) ? wire.Name : wire.Description);
+        var display = string.IsNullOrWhiteSpace(wire.Description) ? wire.Name : wire.Description;
+        return new VirtualServerImage(wire.Name, display);
     }
 
     /// <summary>Maps the answer of a console request.</summary>
@@ -91,8 +98,8 @@ internal static class HetznerWireMapper
     public static HetznerPage<HetznerServer> ToServerPage(HetznerServersWire wire)
     {
         var servers = (wire.Servers ?? []).Select(ToServer).ToList();
-        return new HetznerPage<HetznerServer>(servers, wire.Meta?.Pagination?.NextPage,
-            wire.Meta?.Pagination?.TotalEntries);
+        var pagination = wire.Meta?.Pagination;
+        return new HetznerPage<HetznerServer>(servers, pagination?.NextPage, pagination?.TotalEntries);
     }
 
     /// <summary>Maps a page of server types to plans, leaving out the ones that cannot be ordered.</summary>
@@ -101,8 +108,8 @@ internal static class HetznerWireMapper
     public static HetznerPage<VirtualServerPlan> ToPlanPage(HetznerServerTypesWire wire)
     {
         var plans = (wire.ServerTypes ?? []).Select(ToPlan).OfType<VirtualServerPlan>().ToList();
-        return new HetznerPage<VirtualServerPlan>(plans, wire.Meta?.Pagination?.NextPage,
-            wire.Meta?.Pagination?.TotalEntries);
+        var pagination = wire.Meta?.Pagination;
+        return new HetznerPage<VirtualServerPlan>(plans, pagination?.NextPage, pagination?.TotalEntries);
     }
 
     /// <summary>Maps a page of images, leaving out the ones that cannot be installed.</summary>
@@ -111,7 +118,7 @@ internal static class HetznerWireMapper
     public static HetznerPage<VirtualServerImage> ToImagePage(HetznerImagesWire wire)
     {
         var images = (wire.Images ?? []).Select(ToImage).OfType<VirtualServerImage>().ToList();
-        return new HetznerPage<VirtualServerImage>(images, wire.Meta?.Pagination?.NextPage,
-            wire.Meta?.Pagination?.TotalEntries);
+        var pagination = wire.Meta?.Pagination;
+        return new HetznerPage<VirtualServerImage>(images, pagination?.NextPage, pagination?.TotalEntries);
     }
 }

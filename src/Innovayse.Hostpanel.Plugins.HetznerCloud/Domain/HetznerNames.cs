@@ -1,13 +1,10 @@
 namespace Innovayse.Hostpanel.Plugins.HetznerCloud.Domain;
 
 /// <summary>
-/// The rule for a server name. Hetzner Cloud uses the name as the host name of the server, so it must be a valid host
-/// name.
-/// The plugin accepts the lower case subset: dot separated labels of lower case letters, digits and hyphens, none
-/// starting
-/// or ending with a hyphen, each at most 63 characters and the whole name at most 253. Anything else is refused before
-/// a
-/// request is sent.
+/// The rule for a server name. Hetzner Cloud uses the name as the host name of the server, so it
+/// must be a valid host name. The plugin accepts the lower case subset: dot separated labels of
+/// lower case letters, digits and hyphens, none starting or ending with a hyphen, each at most 63
+/// characters and the whole name at most 253. Anything else is refused before a request is sent.
 /// </summary>
 public static class HetznerNames
 {

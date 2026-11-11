@@ -5,13 +5,11 @@ using Innovayse.Hostpanel.Plugins.HetznerCloud.Tests.Support;
 namespace Innovayse.Hostpanel.Plugins.HetznerCloud.Tests;
 
 /// <summary>
-/// What a release must carry so the marketplace can show it completely: the optional manifest members that state the
-/// host range, the permissions, the licence and the documentation and support links, and a <c>CHANGELOG.md</c> section
-/// for
-/// the version, because the changelog ships inside the signed package and the marketplace takes the release notes of
-/// the
-/// uploaded version from it. The marketplace refuses a version without notes, so these tests fail first, in this
-/// repository, instead of at publish time.
+/// What a release must carry so the marketplace can show it completely: the optional manifest members
+/// that state the host range, the permissions, the licence and the documentation and support links, and
+/// a <c>CHANGELOG.md</c> section for the version, because the changelog ships inside the signed package
+/// and the marketplace takes the release notes of the uploaded version from it. The marketplace refuses
+/// a version without notes, so these tests fail first, in this repository, instead of at publish time.
 /// </summary>
 public sealed class ReleaseMetadataTests
 {
@@ -22,8 +20,14 @@ public sealed class ReleaseMetadataTests
     private const int MaxNotesLength = 10000;
 
     /// <summary>The permission names a manifest may declare.</summary>
-    private static readonly string[] KnownPermissions = ["process", "rawSockets", "reflectionEmit", "nativeInterop",
-        "fileSystem"];
+    private static readonly string[] KnownPermissions =
+    [
+        "process",
+        "rawSockets",
+        "reflectionEmit",
+        "nativeInterop",
+        "fileSystem",
+    ];
 
     /// <summary>A strict <c>major.minor.patch</c> version, the only form the host range accepts.</summary>
     private static readonly Regex StrictVersion = new(@"^\d+\.\d+\.\d+$", RegexOptions.CultureInvariant);
@@ -55,15 +59,15 @@ public sealed class ReleaseMetadataTests
     {
         using var manifest = RepositoryFiles.ReadManifest();
         var licence = File.ReadAllText(RepositoryFiles.Path("LICENSE"));
-        var expected = licence.Contains("GNU AFFERO GENERAL PUBLIC LICENSE",
-            StringComparison.Ordinal) ? "AGPL-3.0" : "Proprietary";
+        var isAgpl = licence.Contains("GNU AFFERO GENERAL PUBLIC LICENSE", StringComparison.Ordinal);
+        var expected = isAgpl ? "AGPL-3.0" : "Proprietary";
 
         Assert.Equal(expected, Text(manifest, "license"));
     }
 
     /// <summary>
-    /// The host range starts at a strict version, and an upper bound, when there is one, is a strict version that is
-    /// not below it.
+    /// The host range starts at a strict version, and an upper bound,
+    /// when there is one, is a strict version that is not below it.
     /// </summary>
     [Fact]
     public void Manifest_DeclaresAStrictHostVersionRange()
@@ -77,8 +81,8 @@ public sealed class ReleaseMetadataTests
         if (maximum is not null)
         {
             Assert.Matches(StrictVersion, maximum);
-            Assert.True(Version.Parse(maximum) >= Version.Parse(minimum!),
-                "maxHostVersion must not be below minHostVersion.");
+            var notBelow = Version.Parse(maximum) >= Version.Parse(minimum!);
+            Assert.True(notBelow, "maxHostVersion must not be below minHostVersion.");
         }
     }
 
@@ -90,8 +94,8 @@ public sealed class ReleaseMetadataTests
     {
         using var manifest = RepositoryFiles.ReadManifest();
 
-        Assert.True(manifest.RootElement.TryGetProperty("permissions", out var permissions),
-            "The manifest must state its permissions, even when it needs none.");
+        var stated = manifest.RootElement.TryGetProperty("permissions", out var permissions);
+        Assert.True(stated, "The manifest must state its permissions, even when it needs none.");
         Assert.Equal(JsonValueKind.Array, permissions.ValueKind);
         foreach (var permission in permissions.EnumerateArray())
         {
@@ -110,15 +114,14 @@ public sealed class ReleaseMetadataTests
         Assert.NotNull(documentation);
         Assert.StartsWith("https://", documentation!, StringComparison.Ordinal);
         Assert.NotNull(support);
-        Assert.True(
-            support!.StartsWith("https://", StringComparison.Ordinal) || support.StartsWith("mailto:",
-                StringComparison.Ordinal),
-            "supportUrl must be an https address or a mailto address.");
+        var isHttps = support!.StartsWith("https://", StringComparison.Ordinal);
+        var isMail = support.StartsWith("mailto:", StringComparison.Ordinal);
+        Assert.True(isHttps || isMail, "supportUrl must be an https address or a mailto address.");
     }
 
     /// <summary>
-    /// The changelog has a section for the version being released, long enough for the marketplace to accept it as
-    /// release notes.
+    /// The changelog has a section for the version being released,
+    /// long enough for the marketplace to accept it as release notes.
     /// </summary>
     [Fact]
     public void Changelog_HasReleaseNotesForTheVersion()
@@ -138,8 +141,8 @@ public sealed class ReleaseMetadataTests
         var start = Array.FindIndex(lines, line => line.StartsWith(heading, StringComparison.Ordinal));
         Assert.True(start >= 0, "CHANGELOG.md has no section '" + heading + "'.");
 
-        var notes = string.Join('\n', lines.Skip(start + 1).TakeWhile(line => !line.StartsWith("## ",
-            StringComparison.Ordinal))).Trim();
+        var section = lines.Skip(start + 1).TakeWhile(line => !line.StartsWith("## ", StringComparison.Ordinal));
+        var notes = string.Join('\n', section).Trim();
 
         Assert.InRange(notes.Length, MinNotesLength, MaxNotesLength);
     }

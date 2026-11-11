@@ -12,6 +12,6 @@ internal sealed class UnreachablePlatform : HttpMessageHandler
         HttpRequestMessage request,
         CancellationToken cancellationToken)
     {
-        throw new HttpRequestException("connection refused by api.hetzner.example.test:443");
+        throw new HttpRequestException("connection refused by api.hetzner.cloud:443");
     }
 }

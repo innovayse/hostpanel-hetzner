@@ -46,6 +46,7 @@ public sealed record HetznerServer(
     /// <summary>
     /// Gets the power state the host shows: suspended wins over the platform's status; a status in between has none.
     /// </summary>
+    /// <exception cref="InvalidOperationException">The status is not a value of the enum.</exception>
     public VirtualServerPowerState? PowerState
     {
         get
@@ -63,7 +64,10 @@ public sealed record HetznerServer(
                 HetznerServerStatus.Starting => VirtualServerPowerState.Provisioning,
                 HetznerServerStatus.Migrating => VirtualServerPowerState.Provisioning,
                 HetznerServerStatus.Rebuilding => VirtualServerPowerState.Provisioning,
-                _ => null,
+                HetznerServerStatus.Stopping => null,
+                HetznerServerStatus.Deleting => null,
+                HetznerServerStatus.Unknown => null,
+                _ => throw new InvalidOperationException("The server status is not a known value."),
             };
         }
     }

@@ -1,14 +1,12 @@
-using Hostpanel.Sdk.Plugins.Enums;
 using Innovayse.Hostpanel.Plugins.HetznerCloud.Domain;
 using Innovayse.Hostpanel.Plugins.HetznerCloud.Domain.Enums;
-using Innovayse.Hostpanel.Plugins.HetznerCloud.Domain.Exceptions;
 
 namespace Innovayse.Hostpanel.Plugins.HetznerCloud.Tests.Domain;
 
 /// <summary>Which answers of Hetzner Cloud are clear, final refusals, and which leave the outcome unknown.</summary>
 public sealed class HetznerErrorsTests
 {
-    /// <summary>The clear refusals are recognised from the status and the code together.</summary>
+    /// <summary>The clear refusals are recognised from the exact status and the code together.</summary>
     /// <param name="status">The HTTP status.</param>
     /// <param name="code">The error code.</param>
     /// <param name="expected">The failure.</param>
@@ -25,11 +23,22 @@ public sealed class HetznerErrorsTests
         Assert.Equal(expected, HetznerErrors.Classify(status, code));
     }
 
-    /// <summary>A transient or unknown answer is not classified, so the caller throws and the host retries.</summary>
+    /// <summary>
+    /// A transient or unknown answer is not classified, so the caller throws and the host retries. A refusal code on a
+    /// status it does not go with is unknown too: only the exact statuses count, not the whole 4xx range, and a rate
+    /// limit (429) stays a rate limit even when it carries a limit code.
+    /// </summary>
     /// <param name="status">The HTTP status.</param>
     /// <param name="code">The error code, or <see langword="null"/>.</param>
     [Theory]
     [InlineData(429, "rate_limit_exceeded")]
+    [InlineData(429, "resource_limit_exceeded")]
+    [InlineData(429, "uniqueness_error")]
+    [InlineData(429, "protected")]
+    [InlineData(400, "resource_limit_exceeded")]
+    [InlineData(400, "uniqueness_error")]
+    [InlineData(400, "protected")]
+    [InlineData(404, "protected")]
     [InlineData(423, "locked")]
     [InlineData(500, "server_error")]
     [InlineData(503, "unavailable")]
@@ -44,29 +53,6 @@ public sealed class HetznerErrorsTests
     public void Classify_TransientOrUnknown_ReturnsNull(int status, string? code)
     {
         Assert.Null(HetznerErrors.Classify(status, code));
-    }
-
-    /// <summary>The refusal reasons the host shows.</summary>
-    /// <param name="failure">The failure.</param>
-    /// <param name="expected">The reason.</param>
-    [Theory]
-    [InlineData(HetznerFailure.AccessDenied, PanelRefusalReason.AccessDenied)]
-    [InlineData(HetznerFailure.LimitReached, PanelRefusalReason.LimitReached)]
-    [InlineData(HetznerFailure.NameTaken, PanelRefusalReason.NameInvalid)]
-    [InlineData(HetznerFailure.Protected, PanelRefusalReason.Other)]
-    public void ToRefusal_Failure_GivesTheReason(HetznerFailure failure, PanelRefusalReason expected)
-    {
-        Assert.Equal(expected, HetznerErrors.ToRefusal(failure));
-    }
-
-    /// <summary>
-    /// A missing resource is not a refusal: asking for its reason
-    /// throws, so no caller can turn it into one by accident.
-    /// </summary>
-    [Fact]
-    public void ToRefusal_NotFound_Throws()
-    {
-        Assert.Throws<HetznerApiException>(() => HetznerErrors.ToRefusal(HetznerFailure.NotFound));
     }
 
     /// <summary>Only a short lower case identifier is ever repeated in a message.</summary>

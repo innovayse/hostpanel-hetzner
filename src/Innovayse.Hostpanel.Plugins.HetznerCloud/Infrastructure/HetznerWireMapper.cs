@@ -6,8 +6,8 @@ using Innovayse.Hostpanel.Plugins.HetznerCloud.Infrastructure.Dtos;
 namespace Innovayse.Hostpanel.Plugins.HetznerCloud.Infrastructure;
 
 /// <summary>
-/// The one place the platform's JSON shapes become Domain types. A member the plugin cannot do without (a server's
-/// id, name or server type) that is missing means the answer is not the platform's, and is thrown instead of guessed.
+/// The one place the platform's JSON shapes become Domain types. A member the plugin cannot do without (a server's id,
+/// name or server type) that is missing means the answer is not the platform's, and is thrown instead of guessed.
 /// </summary>
 internal static class HetznerWireMapper
 {
@@ -66,8 +66,8 @@ internal static class HetznerWireMapper
     }
 
     /// <summary>
-    /// Maps a system image. Its name is its id: the name is what a create and a rebuild
-    /// take, and it stays valid when the platform replaces the image by a newer build.
+    /// Maps a system image. Its name is its id: the name is what a create and a rebuild take, and it stays valid when
+    /// the platform replaces the image by a newer build.
     /// </summary>
     /// <param name="wire">The image.</param>
     /// <returns>The image, or <see langword="null"/> for an image without a name or one that is deprecated.</returns>

@@ -1,3 +1,5 @@
+using System.Security.Cryptography;
+using System.Text;
 using System.Text.RegularExpressions;
 using Innovayse.Hostpanel.Plugins.HetznerCloud.Tests.Support;
 
@@ -5,8 +7,8 @@ namespace Innovayse.Hostpanel.Plugins.HetznerCloud.Tests;
 
 /// <summary>
 /// What the marketplace shows for the plugin: the tags in <c>plugin.json</c> and the cover image in the
-/// <c>screenshots</c> folder that ships in the package. The marketplace refuses a package whose tags or
-/// images break its rules, so these tests fail first, in this repository, instead of at publish time.
+/// <c>screenshots</c> folder that ships in the package. The marketplace refuses a package whose tags or images break
+/// its rules, so these tests fail first, in this repository, instead of at publish time.
 /// </summary>
 public sealed partial class PluginListingTests
 {
@@ -27,6 +29,17 @@ public sealed partial class PluginListingTests
 
     /// <summary>The cover file name.</summary>
     private const string CoverFile = "hetzner-cloud-cover.webp";
+
+    /// <summary>
+    /// The SHA-256 hash of the <c>d</c> attributes of the seven paths of the header logo, in file order, joined by a
+    /// line feed.
+    /// </summary>
+    private const string HeaderLogoPathHash = "921d970e14f54675bf6bae523d1340c8cc7bc50aea17f71faa7f990525f1d12d";
+
+    /// <summary>The <c>d</c> attribute of a path element: its drawing data.</summary>
+    /// <returns>The pattern; the data is its first group.</returns>
+    [GeneratedRegex("<path [^>]*?\\sd=\"([^\"]*)\"", RegexOptions.CultureInvariant)]
+    private static partial Regex PathDataPattern();
 
     /// <summary>A tag: 2 to 30 lowercase letters, digits or hyphens.</summary>
     /// <returns>The pattern.</returns>
@@ -67,8 +80,8 @@ public sealed partial class PluginListingTests
     }
 
     /// <summary>
-    /// Every image in the screenshots folder is a real WebP inside the marketplace limits,
-    /// there are at most ten, and each has its editable SVG source in the design folder.
+    /// Every image in the screenshots folder is a real WebP inside the marketplace limits, there are at most ten, and
+    /// each has its editable SVG source in the design folder.
     /// </summary>
     [Fact]
     public void Screenshots_AreWithinTheMarketplaceLimitsAndHaveSources()
@@ -120,15 +133,19 @@ public sealed partial class PluginListingTests
     }
 
     /// <summary>
-    /// The icon is the logo from the Hetzner website header: its seven letter
-    /// paths, its official red, and nothing added but the role and the title.
+    /// The icon is the logo from the Hetzner website header: its seven letter paths drawn exactly as the website draws
+    /// them, its official red, and nothing added but the role and the title. The path data is pinned by its SHA-256
+    /// hash, so a redrawn or a hand edited letter fails here.
     /// </summary>
     [Fact]
     public void Icon_IsTheHeaderLogoWithOnlyARoleAndATitle()
     {
         var text = File.ReadAllText(RepositoryFiles.ProjectPath("assets", "icon.svg"));
+        var pathData = PathDataPattern().Matches(text).Select(match => match.Groups[1].Value).ToList();
+        var hash = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(string.Join('\n', pathData))));
 
-        Assert.Equal(7, Regex.Matches(text, "<path ").Count);
+        Assert.Equal(7, pathData.Count);
+        Assert.Equal(HeaderLogoPathHash, hash, ignoreCase: true);
         Assert.Contains(".cls-1{fill:#d50c2d;}", text, StringComparison.Ordinal);
         Assert.Contains("viewBox=\"0 0 181.42 22.24\"", text, StringComparison.Ordinal);
         Assert.Contains("role=\"img\"", text, StringComparison.Ordinal);

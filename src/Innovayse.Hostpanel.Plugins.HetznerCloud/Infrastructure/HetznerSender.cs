@@ -1,5 +1,6 @@
 using System.Net.Http.Headers;
 using System.Net.Http.Json;
+using System.Text;
 using System.Text.Json;
 using Innovayse.Hostpanel.Plugins.HetznerCloud.Domain;
 using Innovayse.Hostpanel.Plugins.HetznerCloud.Domain.Exceptions;
@@ -10,16 +11,19 @@ using Microsoft.Extensions.Logging;
 namespace Innovayse.Hostpanel.Plugins.HetznerCloud.Infrastructure;
 
 /// <summary>
-/// Sends one call on the client the host's transport provides and reads its answer. A success is the
-/// JSON the caller asked for. An error answer is decided from its HTTP status and its short code
-/// alone (<see cref="HetznerErrors.Classify"/>): a clear, final refusal comes back as a failure,
-/// everything else (a rate limit, a locked server, a server error, a body that is not the platform's
-/// JSON) is thrown. It logs the label of the call and the HTTP status, and nothing the platform said.
+/// Sends one call on the client the host's transport provides and reads its answer. A success is the JSON the caller
+/// asked for. An error answer is decided from its HTTP status and its short code alone
+/// (<see cref="HetznerErrors.Classify"/>): a clear, final refusal comes back as a failure, everything else (a rate
+/// limit, a locked server, a server error, a body that is not the platform's JSON) is thrown. It logs the label of the
+/// call and the HTTP status, and nothing the platform said.
 /// </summary>
 internal sealed class HetznerSender
 {
     /// <summary>The media type the plugin asks the platform to answer in and sends.</summary>
     private const string JsonMediaType = "application/json";
+
+    /// <summary>The bytes read from an answer at a time.</summary>
+    private const int ChunkBytes = 16 * 1024;
 
     /// <summary>How the plugin reads and writes JSON; the wire names are pinned on the Wire records.</summary>
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
@@ -63,9 +67,10 @@ internal sealed class HetznerSender
             message.Content = JsonContent.Create(body, body.GetType(), null, Json);
         }
 
-        using var response = await _http.SendAsync(message, ct);
+        // Headers only: the client would otherwise buffer the whole body, with no limit, before the plugin sees it.
+        using var response = await _http.SendAsync(message, HttpCompletionOption.ResponseHeadersRead, ct);
         var status = (int)response.StatusCode;
-        var text = await response.Content.ReadAsStringAsync(ct);
+        var text = await ReadBodyAsync(call, response, ct);
         if (response.IsSuccessStatusCode)
         {
             return HetznerResult<TWire>.Accept(Read<TWire>(call, status, text));
@@ -89,19 +94,69 @@ internal sealed class HetznerSender
     /// <param name="status">The HTTP status.</param>
     /// <param name="text">The body.</param>
     /// <returns>The answer.</returns>
-    /// <exception cref="HetznerApiException">The body is not the expected JSON.</exception>
+    /// <exception cref="HetznerApiException">The body is empty, or is not the expected JSON.</exception>
     private static TWire Read<TWire>(HetznerCall call, int status, string text)
         where TWire : class
     {
+        TWire? wire;
         try
         {
-            return JsonSerializer.Deserialize<TWire>(text, Json)
-                ?? throw new HetznerApiException(call.Operation, status, "the answer is empty");
+            wire = JsonSerializer.Deserialize<TWire>(text, Json);
         }
         catch (JsonException)
         {
-            throw new HetznerApiException(call.Operation, status, "the answer is not the expected JSON");
+            wire = null;
         }
+
+        // An empty body, the JSON null and text that is not JSON are one problem for the caller: the answer is not the
+        // platform's, so the outcome of the call is unknown.
+        return wire ?? throw new HetznerApiException(call.Operation, status, "the answer is not the expected JSON");
+    }
+
+    /// <summary>
+    /// Reads the body of an answer, at most <see cref="HetznerLimits.MaxResponseBytes"/> bytes, so a hostile or broken
+    /// peer cannot make the plugin hold an unbounded body in memory.
+    /// </summary>
+    /// <param name="call">The call it answers.</param>
+    /// <param name="response">The answer.</param>
+    /// <param name="ct">Cancellation token.</param>
+    /// <returns>The body as text.</returns>
+    /// <exception cref="HetznerApiException">The body is larger than the limit.</exception>
+    private static async Task<string> ReadBodyAsync(
+        HetznerCall call,
+        HttpResponseMessage response,
+        CancellationToken ct)
+    {
+        if (response.Content.Headers.ContentLength > HetznerLimits.MaxResponseBytes)
+        {
+            throw TooLarge(call, response);
+        }
+
+        await using var stream = await response.Content.ReadAsStreamAsync(ct);
+        using var body = new MemoryStream();
+        var chunk = new byte[ChunkBytes];
+        int read;
+        while ((read = await stream.ReadAsync(chunk, ct)) > 0)
+        {
+            // The header can be missing or false, so the bytes are counted as they arrive.
+            if (body.Length + read > HetznerLimits.MaxResponseBytes)
+            {
+                throw TooLarge(call, response);
+            }
+
+            body.Write(chunk, 0, read);
+        }
+
+        return Encoding.UTF8.GetString(body.GetBuffer(), 0, (int)body.Length);
+    }
+
+    /// <summary>Builds the exception for an answer that is larger than the plugin reads.</summary>
+    /// <param name="call">The call it answers.</param>
+    /// <param name="response">The answer.</param>
+    /// <returns>The exception, naming the call and the HTTP status only.</returns>
+    private static HetznerApiException TooLarge(HetznerCall call, HttpResponseMessage response)
+    {
+        return new HetznerApiException(call.Operation, (int)response.StatusCode, "the answer is too large to read");
     }
 
     /// <summary>Reads the short error code of an error answer.</summary>

@@ -1,9 +1,10 @@
 namespace Innovayse.Hostpanel.Plugins.HetznerCloud.Infrastructure.Configuration;
 
 /// <summary>
-/// How long the plugin waits for an action of Hetzner Cloud. A call is bounded to <see cref="MaxAttempts"/>
-/// reads <see cref="IntervalSeconds"/> seconds apart, about ninety seconds in all; an action that is still
-/// running then is thrown, so the host retries instead of a worker waiting for ever.
+/// How long the plugin waits for an action of Hetzner Cloud. A call reads a running action at most
+/// <see cref="MaxAttempts"/> times and pauses <see cref="IntervalSeconds"/> seconds before each read, so it waits up to
+/// ninety seconds in pauses plus the time the reads themselves take; an action that is still running then is thrown, so
+/// the host retries instead of a worker waiting for ever.
 /// </summary>
 public static class HetznerPolling
 {

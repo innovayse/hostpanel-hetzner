@@ -151,8 +151,8 @@ public sealed class HetznerApiClientTests
     }
 
     /// <summary>
-    /// An answer that is not JSON, or lacks what the plugin needs, is
-    /// thrown, and the exception names neither the body nor the token.
+    /// An answer that is not JSON, or lacks what the plugin needs, is thrown, and the exception names neither the body
+    /// nor the token.
     /// </summary>
     /// <param name="body">The body of a 200 answer.</param>
     [Theory]
@@ -171,6 +171,55 @@ public sealed class HetznerApiClientTests
         Assert.DoesNotContain("maintenance", thrown.Message, StringComparison.Ordinal);
         Assert.DoesNotContain(FakeHetznerCloud.Token, thrown.Message, StringComparison.Ordinal);
         Assert.All(Log.Lines, line => Assert.DoesNotContain(FakeHetznerCloud.Token, line, StringComparison.Ordinal));
+    }
+
+    /// <summary>
+    /// An answer whose length header is above the size limit is thrown without being read, and what is thrown names the
+    /// call and the status only.
+    /// </summary>
+    [Fact]
+    public async Task GetServer_AnswerLargerThanTheLimit_ThrowsWithoutTheBody()
+    {
+        var oversized = new string('x', HetznerLimits.MaxResponseBytes + 1);
+        Cloud.Override = _ => new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent(oversized) };
+
+        var thrown = await Assert.ThrowsAsync<HetznerApiException>(
+            () => Client().GetServerAsync(1, CancellationToken.None));
+
+        Assert.Contains("get server", thrown.Message, StringComparison.Ordinal);
+        Assert.Contains("200", thrown.Message, StringComparison.Ordinal);
+        Assert.Contains("too large", thrown.Message, StringComparison.Ordinal);
+        Assert.DoesNotContain("xxx", thrown.Message, StringComparison.Ordinal);
+    }
+
+    /// <summary>
+    /// An answer with no length header, here one that never ends, is cut off at the size limit, so the plugin does not
+    /// hold an unbounded body in memory.
+    /// </summary>
+    [Fact]
+    public async Task GetServer_EndlessAnswerWithoutALength_IsCutOffAtTheLimit()
+    {
+        var endless = new StreamContent(new EndlessStream());
+        Cloud.Override = _ => new HttpResponseMessage(HttpStatusCode.OK) { Content = endless };
+
+        var thrown = await Assert.ThrowsAsync<HetznerApiException>(
+            () => Client().GetServerAsync(1, CancellationToken.None));
+
+        Assert.Contains("too large", thrown.Message, StringComparison.Ordinal);
+    }
+
+    /// <summary>An error answer larger than the limit is thrown too, instead of being read to find its code.</summary>
+    [Fact]
+    public async Task GetServer_ErrorAnswerLargerThanTheLimit_Throws()
+    {
+        var oversized = new StringContent(new string('x', HetznerLimits.MaxResponseBytes + 1));
+        Cloud.Override = _ => new HttpResponseMessage(HttpStatusCode.NotFound) { Content = oversized };
+
+        var thrown = await Assert.ThrowsAsync<HetznerApiException>(
+            () => Client().GetServerAsync(1, CancellationToken.None));
+
+        Assert.Contains("404", thrown.Message, StringComparison.Ordinal);
+        Assert.Contains("too large", thrown.Message, StringComparison.Ordinal);
     }
 
     /// <summary>The exception of an unexpected answer carries the code only when it is a plain identifier.</summary>

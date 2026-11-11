@@ -4,6 +4,7 @@ using Hostpanel.Sdk.Plugins.Provisioning;
 using Hostpanel.Sdk.Plugins.Results;
 using Hostpanel.Sdk.Plugins.VirtualServers;
 using Innovayse.Hostpanel.Plugins.HetznerCloud.Application.Interfaces;
+using Innovayse.Hostpanel.Plugins.HetznerCloud.Domain.Enums;
 using Innovayse.Hostpanel.Plugins.HetznerCloud.Infrastructure;
 using Innovayse.Hostpanel.Plugins.HetznerCloud.Infrastructure.Configuration;
 using Microsoft.Extensions.Configuration;
@@ -12,18 +13,20 @@ using Microsoft.Extensions.Logging;
 namespace Innovayse.Hostpanel.Plugins.HetznerCloud.Application;
 
 /// <summary>
-/// Hetzner Cloud as a Hostpanel virtual server plugin (<see cref="IVirtualServerPlugin"/>, with the
-/// server listing of <see cref="IVirtualServerListPlugin"/>). One instance serves every Hetzner Cloud
-/// project: each call carries its server record, whose API token is the project token, and the plugin
-/// keeps no state between calls. The provisioning reference of a virtual server is its Hetzner id. A
-/// create is keyed on the server name the host chose and stored before the first call, so a repeated
-/// create finds the server and answers <see cref="PanelOperationOutcome.AlreadyApplied"/>.
+/// Hetzner Cloud as a Hostpanel virtual server plugin (<see cref="IVirtualServerPlugin"/>, with the server listing of
+/// <see cref="IVirtualServerListPlugin"/>). One instance serves every Hetzner Cloud project: each call carries its
+/// server record, whose API token is the project token, and the plugin keeps no state between calls. The provisioning
+/// reference of a virtual server is its Hetzner id. A create is keyed on the server name the host chose and stored
+/// before the first call, so a repeated create finds the server and answers
+/// <see cref="PanelOperationOutcome.AlreadyApplied"/>.
 /// </summary>
 /// <remarks>
-/// Hetzner Cloud bills a server by the hour until it is deleted, so a terminate deletes the server for good.
-/// Every change that starts an action waits for the action for about ninety seconds and throws when it has
-/// not ended, so the host retries. An answer that is not a clear, final refusal (a rate limit, a locked
-/// server, a server error) is thrown too. The platform's own sentences are never read, returned or logged.
+/// Hetzner Cloud bills a server by the hour until it is deleted, so a terminate deletes the server for good. Every
+/// change that starts an action waits for the action, pausing up to ninety seconds in all plus the time the reads take,
+/// and throws when the action has not ended, so the host retries. An answer that is not a clear, final refusal (a rate
+/// limit, a locked server, a server error) is thrown too. The platform's own sentences are never read, returned or
+/// logged. The plugin talks to the Hetzner Cloud API host only; a saved server that names another host or port is not
+/// called.
 /// </remarks>
 public sealed class HetznerCloudProvisioningProvider : ProvisioningProviderBase, IVirtualServerListPlugin
 {
@@ -87,7 +90,7 @@ public sealed class HetznerCloudProvisioningProvider : ProvisioningProviderBase,
     {
         return OnProjectAsync(
             context.Server,
-            Denied<VirtualServerInstance>(),
+            HetznerServerAccess.AccessDenied<VirtualServerInstance>(),
             api => _lifecycle.CreateAsync(api, context, ct));
     }
 
@@ -96,7 +99,7 @@ public sealed class HetznerCloudProvisioningProvider : ProvisioningProviderBase,
     {
         return OnProjectAsync(
             context.Server,
-            DeniedAction(),
+            HetznerServerAccess.AccessDenied(),
             api => _power.StartAsync(api, context.Service, ct));
     }
 
@@ -105,7 +108,7 @@ public sealed class HetznerCloudProvisioningProvider : ProvisioningProviderBase,
     {
         return OnProjectAsync(
             context.Server,
-            DeniedAction(),
+            HetznerServerAccess.AccessDenied(),
             api => _power.StopAsync(api, context.Service, ct));
     }
 
@@ -114,7 +117,7 @@ public sealed class HetznerCloudProvisioningProvider : ProvisioningProviderBase,
     {
         return OnProjectAsync(
             context.Server,
-            DeniedAction(),
+            HetznerServerAccess.AccessDenied(),
             api => _power.RebootAsync(api, context.Service, ct));
     }
 
@@ -123,7 +126,7 @@ public sealed class HetznerCloudProvisioningProvider : ProvisioningProviderBase,
     {
         return OnProjectAsync(
             context.Server,
-            DeniedAction(),
+            HetznerServerAccess.AccessDenied(),
             api => _power.SuspendAsync(api, context.Service, ct));
     }
 
@@ -132,7 +135,7 @@ public sealed class HetznerCloudProvisioningProvider : ProvisioningProviderBase,
     {
         return OnProjectAsync(
             context.Server,
-            DeniedAction(),
+            HetznerServerAccess.AccessDenied(),
             api => _power.UnsuspendAsync(api, context.Service, ct));
     }
 
@@ -141,7 +144,7 @@ public sealed class HetznerCloudProvisioningProvider : ProvisioningProviderBase,
     {
         return OnProjectAsync(
             context.Server,
-            DeniedAction(),
+            HetznerServerAccess.AccessDenied(),
             api => _lifecycle.TerminateAsync(api, context.Service, ct));
     }
 
@@ -152,7 +155,7 @@ public sealed class HetznerCloudProvisioningProvider : ProvisioningProviderBase,
     {
         return OnProjectAsync(
             context.Server,
-            Denied<VirtualServerRootPassword>(),
+            HetznerServerAccess.AccessDenied<VirtualServerRootPassword>(),
             api => _lifecycle.RebuildAsync(api, context, ct));
     }
 
@@ -161,7 +164,7 @@ public sealed class HetznerCloudProvisioningProvider : ProvisioningProviderBase,
     {
         return OnProjectAsync(
             context.Server,
-            DeniedAction(),
+            HetznerServerAccess.AccessDenied(),
             api => _lifecycle.ChangePlanAsync(api, context, ct));
     }
 
@@ -172,7 +175,7 @@ public sealed class HetznerCloudProvisioningProvider : ProvisioningProviderBase,
     {
         return OnProjectAsync(
             context.Server,
-            Denied<VirtualServerRootPassword>(),
+            HetznerServerAccess.AccessDenied<VirtualServerRootPassword>(),
             api => _lifecycle.ResetRootPasswordAsync(api, context, ct));
     }
 
@@ -183,7 +186,7 @@ public sealed class HetznerCloudProvisioningProvider : ProvisioningProviderBase,
     {
         return OnProjectAsync(
             context.Server,
-            Denied<VirtualServerConsole>(),
+            HetznerServerAccess.AccessDenied<VirtualServerConsole>(),
             api => _reads.ConsoleAsync(api, context.Service, ct));
     }
 
@@ -194,7 +197,7 @@ public sealed class HetznerCloudProvisioningProvider : ProvisioningProviderBase,
     {
         return OnProjectAsync(
             context.Server,
-            Denied<VirtualServerUsage>(),
+            HetznerServerAccess.AccessDenied<VirtualServerUsage>(),
             api => _reads.UsageAsync(api, context.Service, ct));
     }
 
@@ -205,7 +208,7 @@ public sealed class HetznerCloudProvisioningProvider : ProvisioningProviderBase,
     {
         return OnProjectAsync(
             context.Server,
-            Denied<IReadOnlyList<VirtualServerImage>>(),
+            HetznerServerAccess.AccessDenied<IReadOnlyList<VirtualServerImage>>(),
             api => _reads.ListImagesAsync(api, ct));
     }
 
@@ -216,7 +219,7 @@ public sealed class HetznerCloudProvisioningProvider : ProvisioningProviderBase,
     {
         return OnProjectAsync(
             context.Server,
-            Denied<IReadOnlyList<VirtualServerPlan>>(),
+            HetznerServerAccess.AccessDenied<IReadOnlyList<VirtualServerPlan>>(),
             api => _reads.ListPlansAsync(api, ct));
     }
 
@@ -236,36 +239,16 @@ public sealed class HetznerCloudProvisioningProvider : ProvisioningProviderBase,
     {
         return OnProjectAsync(
             context.Server,
-            PanelAccountListResult.Refused(PanelRefusalReason.AccessDenied),
+            PanelAccountListResult.Refused(HetznerServerAccess.ToRefusal(HetznerFailure.AccessDenied)),
             api => _reads.ListServersAsync(api, context.Cursor, ct));
-    }
-
-    /// <summary>
-    /// Builds the answer of an operation that returns no value when the saved server cannot be called.
-    /// </summary>
-    /// <returns>A refusal with <see cref="PanelRefusalReason.AccessDenied"/>.</returns>
-    private static PanelActionResult DeniedAction()
-    {
-        return PanelActionResult.Refused(PanelRefusalReason.AccessDenied);
-    }
-
-    /// <summary>
-    /// Builds the answer of an operation that returns a value when the saved server cannot be called.
-    /// </summary>
-    /// <typeparam name="T">The kind of value the operation answers.</typeparam>
-    /// <returns>A refusal with <see cref="PanelRefusalReason.AccessDenied"/>.</returns>
-    private static ValueResult<T, PanelRefusalReason> Denied<T>()
-        where T : class
-    {
-        return ValueResult<T, PanelRefusalReason>.Refused(PanelRefusalReason.AccessDenied);
     }
 
     /// <summary>Runs an operation against the project a saved server points to.</summary>
     /// <typeparam name="TResult">The kind of answer the operation gives.</typeparam>
     /// <param name="server">The server record the host saved.</param>
     /// <param name="unusable">
-    /// The answer when the record cannot be called: no token, no
-    /// SSL, an unusable host name or port. Nothing is sent then.
+    /// The answer when the record cannot be called: no token, no SSL, or a host name or port that is not the Hetzner
+    /// Cloud API's. Nothing is sent then.
     /// </param>
     /// <param name="run">The operation.</param>
     /// <returns>The answer of the operation, or <paramref name="unusable"/>.</returns>

@@ -4,11 +4,11 @@ using Innovayse.Hostpanel.Plugins.HetznerCloud.Domain;
 namespace Innovayse.Hostpanel.Plugins.HetznerCloud.Application.Interfaces;
 
 /// <summary>
-/// The calls the plugin makes to one Hetzner Cloud project. Every method returns the value, or
-/// a clear, final refusal as a <see cref="HetznerResult"/>; an answer that leaves the outcome
-/// unknown (a rate limit, a locked server, a server error, an action that fails or does not
-/// finish in time) is thrown as a <see cref="Domain.Exceptions.HetznerApiException"/>, as is an
-/// unreachable platform. A method that starts an action returns only after the action ended.
+/// The calls the plugin makes to one Hetzner Cloud project. Every method returns the value, or a clear, final refusal
+/// as a <see cref="HetznerResult"/>; an answer that leaves the outcome unknown (a rate limit, a locked server, a server
+/// error, an action that fails or does not finish in time) is thrown as a
+/// <see cref="Domain.Exceptions.HetznerApiException"/>, as is an unreachable platform. A method that starts an action
+/// returns only after the action ended.
 /// </summary>
 public interface IHetznerApi
 {

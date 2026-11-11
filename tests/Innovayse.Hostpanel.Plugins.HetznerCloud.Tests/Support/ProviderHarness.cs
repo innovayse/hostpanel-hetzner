@@ -1,3 +1,4 @@
+using System.Globalization;
 using Hostpanel.Sdk.Plugins.Provisioning;
 using Hostpanel.Sdk.Plugins.VirtualServers;
 using Innovayse.Hostpanel.Plugins.HetznerCloud.Application;
@@ -6,9 +7,9 @@ using Microsoft.Extensions.Configuration;
 namespace Innovayse.Hostpanel.Plugins.HetznerCloud.Tests.Support;
 
 /// <summary>
-/// The provider wired the way the host wires it, with the real classes and only the
-/// outside faked: a fake Hetzner Cloud behind a fake transport, a recording logger
-/// and a clock whose pauses take no time. It also builds the contexts the tests send.
+/// The provider wired the way the host wires it, with the real classes and only the outside faked: a fake Hetzner Cloud
+/// behind a fake transport, a recording logger and a clock whose pauses take no time. It also builds the contexts the
+/// tests send.
 /// </summary>
 internal sealed class ProviderHarness
 {
@@ -16,13 +17,16 @@ internal sealed class ProviderHarness
     public static readonly DateTimeOffset Now = new(2026, 11, 11, 9, 30, 0, TimeSpan.Zero);
 
     /// <summary>
-    /// The root password every sample create asks for; synthetic.
-    /// The platform cannot set it and the plugin never sends it.
+    /// The root password every sample create asks for; synthetic. The platform cannot set it and the plugin never sends
+    /// it.
     /// </summary>
     public const string SamplePassword = "Sample-pass-9154";
 
-    /// <summary>The host name of the saved server; synthetic.</summary>
-    public const string Host = "api.hetzner.example.test";
+    /// <summary>
+    /// The host name of the saved server: the one the plugin talks to. The fake handler answers it, so no request
+    /// leaves the test process.
+    /// </summary>
+    public const string Host = "api.hetzner.cloud";
 
     /// <summary>Initializes the harness with an empty project.</summary>
     public ProviderHarness()
@@ -52,10 +56,24 @@ internal sealed class ProviderHarness
     /// <summary>Builds the saved server of the fake, reached over HTTPS on the default port.</summary>
     /// <param name="token">The token to use; the fake accepts <see cref="FakeHetznerCloud.Token"/>.</param>
     /// <param name="useSsl">The server's SSL setting.</param>
+    /// <param name="host">The host name the record names; the plugin calls only <see cref="Host"/>.</param>
+    /// <param name="port">The port the record names, or <see langword="null"/> for none.</param>
     /// <returns>The server.</returns>
-    public static PanelServerConnection Server(string? token = FakeHetznerCloud.Token, bool useSsl = true)
+    public static PanelServerConnection Server(
+        string? token = FakeHetznerCloud.Token,
+        bool useSsl = true,
+        string host = Host,
+        int? port = null)
     {
-        return new PanelServerConnection(7, "cloud-one", Host, null, null, useSsl, null, null, token);
+        return new PanelServerConnection(7, "cloud-one", host, null, port, useSsl, null, null, token);
+    }
+
+    /// <summary>Builds the provisioning reference the plugin issues for a server: its id as decimal text.</summary>
+    /// <param name="server">The server.</param>
+    /// <returns>The reference.</returns>
+    public static string Reference(FakeServer server)
+    {
+        return server.Id.ToString(CultureInfo.InvariantCulture);
     }
 
     /// <summary>Builds the reference of a service.</summary>
@@ -71,9 +89,7 @@ internal sealed class ProviderHarness
     /// <returns>The context.</returns>
     public static PanelAccountContext On(FakeServer server)
     {
-        return new PanelAccountContext(
-            Server(),
-            Service(server.Id.ToString(System.Globalization.CultureInfo.InvariantCulture)));
+        return new PanelAccountContext(Server(), Service(Reference(server)));
     }
 
     /// <summary>Builds the context of an operation on a reference the platform does not hold.</summary>
@@ -88,15 +104,17 @@ internal sealed class ProviderHarness
     /// <param name="plan">The plan name.</param>
     /// <param name="image">The image id.</param>
     /// <param name="sshKey">An SSH public key, or <see langword="null"/> for none.</param>
+    /// <param name="server">The server record the create carries, or <see langword="null"/> for the sample one.</param>
     /// <returns>The context.</returns>
     public static VirtualServerCreateContext Create(
         string name = "web-0142",
         string plan = "cx22",
         string image = "ubuntu-24.04",
-        string? sshKey = null)
+        string? sshKey = null,
+        PanelServerConnection? server = null)
     {
         return new VirtualServerCreateContext(
-            Server(),
+            server ?? Server(),
             Service(null),
             new PanelClientRef("client-1", "owner@example.test", "Sample Client"),
             new PanelPackage(plan),

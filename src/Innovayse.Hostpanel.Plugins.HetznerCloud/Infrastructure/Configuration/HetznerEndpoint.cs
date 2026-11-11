@@ -1,63 +1,56 @@
 using System.Diagnostics.CodeAnalysis;
 using System.Net.Http.Headers;
 using Hostpanel.Sdk.Plugins.Provisioning;
-using Innovayse.Hostpanel.Plugins.HetznerCloud.Domain;
 
 namespace Innovayse.Hostpanel.Plugins.HetznerCloud.Infrastructure.Configuration;
 
 /// <summary>
-/// Where one Hetzner Cloud API answers and the project token the plugin signs its requests with. The token goes only
-/// in the authorization header, never in an address, and never appears in <see cref="ToString"/>. The plugin sends a
-/// token over HTTPS only: a server saved without SSL gets no endpoint, so the token can never travel in clear text.
+/// Where the Hetzner Cloud API answers and the project token the plugin signs its requests with. The API has one
+/// address, <see cref="ApiHost"/> over HTTPS on the standard port, and the plugin sends a token nowhere else: a server
+/// record that names another host or port gets no endpoint, so a saved record can never steer the token to a stranger.
+/// The token goes only in the authorization header, never in an address, and never appears in <see cref="ToString"/>. A
+/// server saved without SSL gets no endpoint either, so the token never travels in clear text.
 /// </summary>
 public sealed class HetznerEndpoint
 {
+    /// <summary>The host name of the Hetzner Cloud API, the only host the plugin talks to.</summary>
+    public const string ApiHost = "api.hetzner.cloud";
+
     /// <summary>The scheme of the authorization header.</summary>
     private const string BearerScheme = "Bearer";
+
+    /// <summary>The address of the API; HTTPS with no port named means the standard port 443.</summary>
+    private static readonly Uri ApiAddress = new UriBuilder(Uri.UriSchemeHttps, ApiHost).Uri;
 
     /// <summary>The token, kept private so only the header builder can read it.</summary>
     private readonly string _token;
 
     /// <summary>Initializes the endpoint.</summary>
-    /// <param name="baseAddress">The address of the API, ending at its root.</param>
     /// <param name="token">The project token.</param>
-    private HetznerEndpoint(Uri baseAddress, string token)
+    private HetznerEndpoint(string token)
     {
-        BaseAddress = baseAddress;
         _token = token;
     }
 
     /// <summary>Gets the address of the API, ending at its root.</summary>
-    public Uri BaseAddress { get; }
+    public Uri BaseAddress => ApiAddress;
 
     /// <summary>Builds the endpoint of a server the host saved.</summary>
     /// <param name="server">
     /// The server: host name, optional port, the SSL setting and the API token that holds the project token.
     /// </param>
     /// <returns>
-    /// The endpoint, or <see langword="null"/> when there is no token, the token holds a space or a
-    /// control character, the server is not saved with SSL, or the host name or the port cannot be used.
+    /// The endpoint, or <see langword="null"/> when there is no token, the token holds a space or a control character,
+    /// the server is not saved with SSL, or the host name or the port is not the API's.
     /// </returns>
     public static HetznerEndpoint? TryCreate(PanelServerConnection server)
     {
-        if (!server.UseSsl || !IsUsableToken(server.ApiToken))
+        if (!server.UseSsl || !IsUsableToken(server.ApiToken) || !IsApiServer(server))
         {
             return null;
         }
 
-        if (string.IsNullOrWhiteSpace(server.Hostname) || Uri.CheckHostName(server.Hostname) == UriHostNameType.Unknown)
-        {
-            return null;
-        }
-
-        var port = server.Port ?? HetznerConnectionDefaults.Port;
-        if (port is < HetznerConnectionDefaults.MinPort or > HetznerConnectionDefaults.MaxPort)
-        {
-            return null;
-        }
-
-        var baseAddress = new UriBuilder(Uri.UriSchemeHttps, server.Hostname, port).Uri;
-        return new HetznerEndpoint(baseAddress, server.ApiToken);
+        return new HetznerEndpoint(server.ApiToken);
     }
 
     /// <summary>Tells whether a saved token can be sent: present, with no space and no control character.</summary>
@@ -67,6 +60,15 @@ public sealed class HetznerEndpoint
     {
         return !string.IsNullOrWhiteSpace(token)
             && !token.Any(character => char.IsWhiteSpace(character) || char.IsControl(character));
+    }
+
+    /// <summary>Tells whether a saved server names the API: its host name, and no port or the standard one.</summary>
+    /// <param name="server">The server.</param>
+    /// <returns><see langword="true"/> when requests to the server would reach the API and nothing else.</returns>
+    private static bool IsApiServer(PanelServerConnection server)
+    {
+        var isApiHost = string.Equals(server.Hostname, ApiHost, StringComparison.OrdinalIgnoreCase);
+        return isApiHost && (server.Port is null || server.Port == ApiAddress.Port);
     }
 
     /// <summary>Builds the address of a call.</summary>

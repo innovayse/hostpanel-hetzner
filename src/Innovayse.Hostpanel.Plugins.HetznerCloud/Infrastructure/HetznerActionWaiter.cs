@@ -7,10 +7,10 @@ using Innovayse.Hostpanel.Plugins.HetznerCloud.Infrastructure.Dtos;
 namespace Innovayse.Hostpanel.Plugins.HetznerCloud.Infrastructure;
 
 /// <summary>
-/// Waits for an action of Hetzner Cloud to end. It reads the action every <see cref="HetznerPolling.IntervalSeconds"/>
-/// seconds, at most <see cref="HetznerPolling.MaxAttempts"/> times. An action that failed, ended in a state the plugin
-/// does not know, or is still running after the last read is thrown, because what it left behind is not known and the
-/// host retries the operation, which is safe because every operation is idempotent.
+/// Waits for an action of Hetzner Cloud to end. It pauses <see cref="HetznerPolling.IntervalSeconds"/> seconds before
+/// each read of the action, at most <see cref="HetznerPolling.MaxAttempts"/> times. An action that failed, ended in a
+/// state the plugin does not know, or is still running after the last read is thrown, because what it left behind is
+/// not known and the host retries the operation, which is safe because every operation is idempotent.
 /// </summary>
 internal sealed class HetznerActionWaiter
 {
@@ -47,17 +47,14 @@ internal sealed class HetznerActionWaiter
                     return;
                 case HetznerActionState.Running:
                     break;
-                case HetznerActionState.Error:
+                default:
                 {
+                    // An action that ended in error and one in a state the plugin does not know are one case: what
+                    // either left behind is unknown, so both are thrown.
                     var code = HetznerErrors.SafeCode(current.Error?.Code);
                     var problem = code is null ? "the action failed" : $"the action failed ({code})";
                     throw new HetznerApiException(HetznerOperations.GetAction, problem);
                 }
-
-                default:
-                    throw new HetznerApiException(
-                        HetznerOperations.GetAction,
-                        "the action ended in a state the plugin does not know");
             }
 
             if (attempt >= HetznerPolling.MaxAttempts)

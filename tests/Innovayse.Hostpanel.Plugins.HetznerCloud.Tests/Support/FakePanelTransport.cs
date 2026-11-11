@@ -3,8 +3,8 @@ using Hostpanel.Sdk.Plugins.Provisioning;
 namespace Innovayse.Hostpanel.Plugins.HetznerCloud.Tests.Support;
 
 /// <summary>
-/// The fake of the host's transport: it hands the plugin a client
-/// that talks to the fake platform and counts the clients it created.
+/// The fake of the host's transport: it hands the plugin a client that talks to the fake platform and counts the
+/// clients it created.
 /// </summary>
 internal sealed class FakePanelTransport : IPanelTransport
 {

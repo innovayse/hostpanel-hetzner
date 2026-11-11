@@ -5,11 +5,11 @@ using Innovayse.Hostpanel.Plugins.HetznerCloud.Tests.Support;
 namespace Innovayse.Hostpanel.Plugins.HetznerCloud.Tests;
 
 /// <summary>
-/// What a release must carry so the marketplace can show it completely: the optional manifest members
-/// that state the host range, the permissions, the licence and the documentation and support links, and
-/// a <c>CHANGELOG.md</c> section for the version, because the changelog ships inside the signed package
-/// and the marketplace takes the release notes of the uploaded version from it. The marketplace refuses
-/// a version without notes, so these tests fail first, in this repository, instead of at publish time.
+/// What a release must carry so the marketplace can show it completely: the optional manifest members that state the
+/// host range, the permissions, the licence and the documentation and support links, and a <c>CHANGELOG.md</c> section
+/// for the version, because the changelog ships inside the signed package and the marketplace takes the release notes
+/// of the uploaded version from it. The marketplace refuses a version without notes, so these tests fail first, in this
+/// repository, instead of at publish time.
 /// </summary>
 public sealed class ReleaseMetadataTests
 {
@@ -32,9 +32,6 @@ public sealed class ReleaseMetadataTests
     /// <summary>A strict <c>major.minor.patch</c> version, the only form the host range accepts.</summary>
     private static readonly Regex StrictVersion = new(@"^\d+\.\d+\.\d+$", RegexOptions.CultureInvariant);
 
-    /// <summary>The heading of a released version in the changelog, <c>## [x.y.z]</c>, followed by anything.</summary>
-    private static readonly Regex VersionHeading = new(@"^## \[(\d+\.\d+\.\d+)\]", RegexOptions.CultureInvariant);
-
     /// <summary>Reads the lines of the changelog as written in the repository.</summary>
     /// <returns>The lines of <c>CHANGELOG.md</c>.</returns>
     private static string[] ReadChangelogLines()
@@ -53,21 +50,22 @@ public sealed class ReleaseMetadataTests
             : null;
     }
 
-    /// <summary>The manifest names a licence that agrees with the LICENSE file of the repository.</summary>
+    /// <summary>
+    /// The manifest names the proprietary licence, and the LICENSE file of the repository is that licence.
+    /// </summary>
     [Fact]
-    public void Manifest_NamesTheLicenceOfTheLicenceFile()
+    public void Manifest_NamesTheProprietaryLicence()
     {
         using var manifest = RepositoryFiles.ReadManifest();
         var licence = File.ReadAllText(RepositoryFiles.Path("LICENSE"));
-        var isAgpl = licence.Contains("GNU AFFERO GENERAL PUBLIC LICENSE", StringComparison.Ordinal);
-        var expected = isAgpl ? "AGPL-3.0" : "Proprietary";
 
-        Assert.Equal(expected, Text(manifest, "license"));
+        Assert.Equal("Proprietary", Text(manifest, "license"));
+        Assert.Contains("proprietary property of Innovayse", licence, StringComparison.Ordinal);
     }
 
     /// <summary>
-    /// The host range starts at a strict version, and an upper bound,
-    /// when there is one, is a strict version that is not below it.
+    /// The host range starts at a strict version, and an upper bound, when there is one, is a strict version that is
+    /// not below it.
     /// </summary>
     [Fact]
     public void Manifest_DeclaresAStrictHostVersionRange()
@@ -120,8 +118,8 @@ public sealed class ReleaseMetadataTests
     }
 
     /// <summary>
-    /// The changelog has a section for the version being released,
-    /// long enough for the marketplace to accept it as release notes.
+    /// The manifest declares the version 1.0.0 being released, and the changelog has a section for it, long enough for
+    /// the marketplace to accept it as release notes.
     /// </summary>
     [Fact]
     public void Changelog_HasReleaseNotesForTheVersion()
@@ -129,15 +127,8 @@ public sealed class ReleaseMetadataTests
         using var manifest = RepositoryFiles.ReadManifest();
         var lines = ReadChangelogLines();
 
-        // A manifest that keeps a placeholder version (the release workflow fills it from the tag) is checked against
-        // the newest section.
-        var version = Text(manifest, "version");
-        if (version is null or "0.0.0")
-        {
-            version = lines.Select(line => VersionHeading.Match(line)).First(match => match.Success).Groups[1].Value;
-        }
-
-        var heading = "## [" + version + "]";
+        Assert.Equal("1.0.0", Text(manifest, "version"));
+        var heading = "## [1.0.0]";
         var start = Array.FindIndex(lines, line => line.StartsWith(heading, StringComparison.Ordinal));
         Assert.True(start >= 0, "CHANGELOG.md has no section '" + heading + "'.");
 

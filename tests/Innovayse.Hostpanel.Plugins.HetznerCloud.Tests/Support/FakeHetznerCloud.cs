@@ -5,10 +5,10 @@ using System.Text.Json;
 namespace Innovayse.Hostpanel.Plugins.HetznerCloud.Tests.Support;
 
 /// <summary>
-/// A small Hetzner Cloud API written from its documentation: servers, server types, images and actions,
-/// kept in memory, with the token check and the error shapes the plugin depends on. It records every
-/// request. A test can force any answer through <see cref="Override"/>. A change takes effect at once
-/// and answers an action that needs <see cref="ActionPolls"/> reads before it reports success.
+/// A small Hetzner Cloud API written from its documentation: servers, server types, images and actions, kept in memory,
+/// with the token check and the error shapes the plugin depends on. It records every request. A test can force any
+/// answer through <see cref="Override"/>. A change takes effect at once and answers an action that needs
+/// <see cref="ActionPolls"/> reads before it reports success.
 /// </summary>
 internal sealed class FakeHetznerCloud : HttpMessageHandler
 {
@@ -56,8 +56,8 @@ internal sealed class FakeHetznerCloud : HttpMessageHandler
     public string? ActionError { get; set; }
 
     /// <summary>
-    /// Gets or sets a function that may answer a request in place of
-    /// the fake, or return <see langword="null"/> to let it through.
+    /// Gets or sets a function that may answer a request in place of the fake, or return <see langword="null"/> to let
+    /// it through.
     /// </summary>
     public Func<RecordedRequest, HttpResponseMessage?>? Override { get; set; }
 
@@ -387,8 +387,8 @@ internal sealed class FakeHetznerCloud : HttpMessageHandler
     }
 
     /// <summary>
-    /// Lists the system images; one is deprecated and one is listed
-    /// twice, as an image for each processor architecture is.
+    /// Lists the system images; one is deprecated and one is listed twice, as an image for each processor architecture
+    /// is.
     /// </summary>
     /// <param name="request">The request.</param>
     /// <returns>The answer.</returns>

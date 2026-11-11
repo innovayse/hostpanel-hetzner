@@ -11,10 +11,10 @@ using Microsoft.Extensions.Logging;
 namespace Innovayse.Hostpanel.Plugins.HetznerCloud.Infrastructure;
 
 /// <summary>
-/// Calls one Hetzner Cloud project over the client the host's transport provides. Reads are GET; every
-/// change is a POST, PUT or DELETE with a JSON body, so no secret is ever in an address. A call that starts
-/// an action returns only after the action ended; a clear, final refusal is a failed result, and any other
-/// unexpected answer is thrown (see <see cref="HetznerSender"/> and <see cref="HetznerActionWaiter"/>).
+/// Calls one Hetzner Cloud project over the client the host's transport provides. Reads are GET; every change is a
+/// POST, PUT or DELETE with a JSON body, so no secret is ever in an address. A call that starts an action returns only
+/// after the action ended; a clear, final refusal is a failed result, and any other unexpected answer is thrown (see
+/// <see cref="HetznerSender"/> and <see cref="HetznerActionWaiter"/>).
 /// </summary>
 internal sealed class HetznerApiClient : IHetznerApi
 {
@@ -146,7 +146,7 @@ internal sealed class HetznerApiClient : IHetznerApi
             server.PlanName,
             server.ImageName,
             HetznerLabels.ForNewServer(server.ServiceId),
-            true,
+            startAfterCreate: true,
             userData);
         var call = HetznerCall.Post(HetznerOperations.CreateServer, HetznerPaths.Servers, body);
         var reply = await _sender.SendAsync<HetznerCommandReplyWire>(call, ct);
@@ -208,8 +208,8 @@ internal sealed class HetznerApiClient : IHetznerApi
     public Task<HetznerResult> ChangePlanAsync(long id, string planName, CancellationToken ct)
     {
         var path = HetznerPaths.ServerAction(id, HetznerPaths.ChangeType);
-        var call = HetznerCall.Post(HetznerOperations.ChangePlan, path, new HetznerChangeTypeWire(planName, true));
-        return RunAsync(call, ct);
+        var body = new HetznerChangeTypeWire(planName, upgradeDisk: true);
+        return RunAsync(HetznerCall.Post(HetznerOperations.ChangePlan, path, body), ct);
     }
 
     /// <inheritdoc/>
@@ -288,8 +288,8 @@ internal sealed class HetznerApiClient : IHetznerApi
     }
 
     /// <summary>
-    /// Reads every page of a list, following the platform's own page
-    /// numbers, for at most <see cref="HetznerPaging.MaxPages"/> pages.
+    /// Reads every page of a list, following the platform's own page numbers, for at most
+    /// <see cref="HetznerPaging.MaxPages"/> pages.
     /// </summary>
     /// <typeparam name="TWire">The shape of one page answer.</typeparam>
     /// <typeparam name="TItem">The kind of item the list holds.</typeparam>
@@ -300,8 +300,8 @@ internal sealed class HetznerApiClient : IHetznerApi
     /// <param name="ct">Cancellation token.</param>
     /// <returns>Every item.</returns>
     /// <exception cref="HetznerApiException">
-    /// The list goes on for more than <see cref="HetznerPaging.MaxPages"/>
-    /// pages, or the next page does not move forward.
+    /// The list goes on for more than <see cref="HetznerPaging.MaxPages"/> pages, or the next page does not move
+    /// forward.
     /// </exception>
     private async Task<HetznerResult<IReadOnlyList<TItem>>> ReadAllAsync<TWire, TItem>(
         string operation,
@@ -343,6 +343,7 @@ internal sealed class HetznerApiClient : IHetznerApi
     /// <param name="call">The call.</param>
     /// <param name="ct">Cancellation token.</param>
     /// <returns>Success, or the refusal.</returns>
+    /// <exception cref="HetznerApiException">The answer holds no action, or the action did not succeed.</exception>
     private async Task<HetznerResult> RunAsync(HetznerCall call, CancellationToken ct)
     {
         var reply = await _sender.SendAsync<HetznerCommandReplyWire>(call, ct);
@@ -361,6 +362,7 @@ internal sealed class HetznerApiClient : IHetznerApi
     /// <param name="call">The call.</param>
     /// <param name="ct">Cancellation token.</param>
     /// <returns>The generated password, or the refusal.</returns>
+    /// <exception cref="HetznerApiException">The answer holds no action, or the action did not succeed.</exception>
     private async Task<HetznerResult<HetznerRootPassword>> RunForPasswordAsync(HetznerCall call, CancellationToken ct)
     {
         var reply = await _sender.SendAsync<HetznerCommandReplyWire>(call, ct);

@@ -19,7 +19,7 @@ public sealed class HetznerPowerTests
     {
         return new PanelSuspendContext(
             ProviderHarness.Server(),
-            ProviderHarness.Service(server.Id.ToString(System.Globalization.CultureInfo.InvariantCulture)),
+            ProviderHarness.Service(ProviderHarness.Reference(server)),
             "overdue");
     }
 
@@ -128,8 +128,8 @@ public sealed class HetznerPowerTests
     }
 
     /// <summary>
-    /// A suspended server can be neither restarted nor changed by
-    /// the client: the operations are refused with AccessDenied.
+    /// A suspended server can be neither restarted nor changed by the client: the operations are refused with
+    /// AccessDenied.
     /// </summary>
     [Fact]
     public async Task SuspendedServer_RefusesRebootPlanChangeRebuildPasswordAndConsole()
@@ -159,8 +159,8 @@ public sealed class HetznerPowerTests
     }
 
     /// <summary>
-    /// A server the host never got a reference for, or a reference that is
-    /// not a number, is a server the platform does not hold; nothing is sent.
+    /// A server the host never got a reference for, or a reference that is not a number, is a server the platform does
+    /// not hold; nothing is sent.
     /// </summary>
     /// <param name="reference">The reference.</param>
     [Theory]

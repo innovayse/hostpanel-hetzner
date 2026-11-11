@@ -53,6 +53,15 @@ public sealed class HetznerServerTests
         Assert.Equal(expected, Make(status, suspended).PowerState);
     }
 
+    /// <summary>A status that is not a value of the enum has no power state: asking for it throws.</summary>
+    [Fact]
+    public void PowerState_StatusOutsideTheEnum_Throws()
+    {
+        var server = Make((HetznerServerStatus)99);
+
+        Assert.Throws<InvalidOperationException>(() => server.PowerState);
+    }
+
     /// <summary>Every status word is read, and an unknown one is unknown.</summary>
     [Fact]
     public void Statuses_ReadTheWords()

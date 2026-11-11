@@ -11,8 +11,8 @@ using Innovayse.Hostpanel.Plugins.HetznerCloud.Domain.Exceptions;
 namespace Innovayse.Hostpanel.Plugins.HetznerCloud.Application;
 
 /// <summary>
-/// The reads: usage, console, the plan and image lists, the server listing and the connection test.
-/// None of them changes a server, except that a console request opens a session, so a repeat is safe.
+/// The reads: usage, console, the plan and image lists, the server listing and the connection test. None of them
+/// changes a server, except that a console request opens a session, so a repeat is safe.
 /// </summary>
 internal sealed class HetznerReadOperations
 {
@@ -27,10 +27,10 @@ internal sealed class HetznerReadOperations
     }
 
     /// <summary>
-    /// Reads the figures the platform reports for a server: the power state, the memory and disk
-    /// the plan gives, and the outgoing traffic of the current period with the amount the plan
-    /// includes. The platform reports no memory or disk in use and the processor load comes from
-    /// a separate metrics call the plugin does not make, so those figures are absent.
+    /// Reads the figures the platform reports for a server: the power state, the memory and disk the plan gives, and
+    /// the outgoing traffic of the current period with the amount the plan includes. The platform reports no memory or
+    /// disk in use and the processor load comes from a separate metrics call the plugin does not make, so those figures
+    /// are absent.
     /// </summary>
     /// <param name="api">The client of the project.</param>
     /// <param name="service">The service and its server.</param>
@@ -82,7 +82,7 @@ internal sealed class HetznerReadOperations
         var server = loaded.Value;
         if (server.IsSuspended)
         {
-            return HetznerServerAccess.Suspended<VirtualServerConsole>();
+            return HetznerServerAccess.AccessDenied<VirtualServerConsole>();
         }
 
         var console = await api.RequestConsoleAsync(server.Id, ct);
@@ -107,7 +107,7 @@ internal sealed class HetznerReadOperations
         if (images.Failure is { } failure)
         {
             return ValueResult<IReadOnlyList<VirtualServerImage>, PanelRefusalReason>.Refused(
-                HetznerErrors.ToRefusal(failure));
+                HetznerServerAccess.ToRefusal(failure));
         }
 
         return ValueResult<IReadOnlyList<VirtualServerImage>, PanelRefusalReason>.Done(images.Value);
@@ -125,16 +125,16 @@ internal sealed class HetznerReadOperations
         if (plans.Failure is { } failure)
         {
             return ValueResult<IReadOnlyList<VirtualServerPlan>, PanelRefusalReason>.Refused(
-                HetznerErrors.ToRefusal(failure));
+                HetznerServerAccess.ToRefusal(failure));
         }
 
         return ValueResult<IReadOnlyList<VirtualServerPlan>, PanelRefusalReason>.Done(plans.Value);
     }
 
     /// <summary>
-    /// Lists one page of the servers of the project, oldest first. The cursor is the number of the next page, so
-    /// a listing that follows the cursors to the end sees every server that exists throughout the listing exactly
-    /// once; a server deleted while the listing runs can make the following one move up a page and be missed.
+    /// Lists one page of the servers of the project, oldest first. The cursor is the number of the next page, so a
+    /// listing that follows the cursors to the end sees every server that exists throughout the listing exactly once; a
+    /// server deleted while the listing runs can make the following one move up a page and be missed.
     /// </summary>
     /// <param name="api">The client of the project.</param>
     /// <param name="cursor">The cursor of the previous page, or <see langword="null"/> for the first page.</param>
@@ -151,7 +151,7 @@ internal sealed class HetznerReadOperations
         var listed = await api.ListServersAsync(page, ct);
         if (listed.Failure is { } failure)
         {
-            return PanelAccountListResult.Refused(HetznerErrors.ToRefusal(failure));
+            return PanelAccountListResult.Refused(HetznerServerAccess.ToRefusal(failure));
         }
 
         var accounts = listed.Value.Items
@@ -166,14 +166,14 @@ internal sealed class HetznerReadOperations
     }
 
     /// <summary>
-    /// Checks that the token is accepted by reading one page of servers. It never throws for a platform that cannot
-    /// be reached: that is the answer it exists to give. Hetzner Cloud reports no version, so none is returned.
+    /// Checks that the token is accepted by reading one page of servers. It never throws for a platform that cannot be
+    /// reached: that is the answer it exists to give. Hetzner Cloud reports no version, so none is returned.
     /// </summary>
     /// <param name="api">The client of the project.</param>
     /// <param name="ct">Cancellation token.</param>
     /// <returns>
-    /// <c>Connected</c> with the number of servers, <c>AuthenticationFailed</c>
-    /// when the token is refused, <c>Unreachable</c> otherwise.
+    /// <c>Connected</c> with the number of servers, <c>AuthenticationFailed</c> when the token is refused,
+    /// <c>Unreachable</c> otherwise.
     /// </returns>
     public async Task<PanelConnectionTestResult> TestConnectionAsync(IHetznerApi api, CancellationToken ct)
     {

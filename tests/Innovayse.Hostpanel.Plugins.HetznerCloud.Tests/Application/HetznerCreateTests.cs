@@ -15,8 +15,8 @@ public sealed class HetznerCreateTests
     private ProviderHarness Harness { get; } = new();
 
     /// <summary>
-    /// A create sends the name, the plan, the image and the service
-    /// label, waits for the actions and answers the generated password.
+    /// A create sends the name, the plan, the image and the service label, waits for the actions and answers the
+    /// generated password.
     /// </summary>
     [Fact]
     public async Task Create_NewServer_IsCreatedAndAnswersTheReferenceAddressesAndPassword()
@@ -26,7 +26,7 @@ public sealed class HetznerCreateTests
         Assert.Equal(PanelOperationOutcome.Succeeded, result.Outcome);
         var server = Harness.Cloud.Find("web-0142")!;
         Assert.Equal(
-            server.Id.ToString(System.Globalization.CultureInfo.InvariantCulture),
+            ProviderHarness.Reference(server),
             result.Value!.ProvisioningRef);
         Assert.StartsWith("192.0.2.", result.Value.IpAddress, StringComparison.Ordinal);
         Assert.Equal($"2001:db8:{server.Id}::1", result.Value.Ipv6Address);
@@ -42,8 +42,8 @@ public sealed class HetznerCreateTests
     }
 
     /// <summary>
-    /// A server that holds the name with the label of the same
-    /// service is the earlier attempt: no second server, no password.
+    /// A server that holds the name with the label of the same service is the earlier attempt: no second server, no
+    /// password.
     /// </summary>
     [Fact]
     public async Task Create_EarlierAttemptOfTheSameService_IsAlreadyApplied()
@@ -54,15 +54,30 @@ public sealed class HetznerCreateTests
 
         Assert.Equal(PanelOperationOutcome.AlreadyApplied, result.Outcome);
         Assert.Equal(
-            earlier.Id.ToString(System.Globalization.CultureInfo.InvariantCulture),
+            ProviderHarness.Reference(earlier),
             result.Value!.ProvisioningRef);
         Assert.Null(result.Value.GeneratedPassword);
         Assert.Equal(0, Harness.Cloud.Count(HttpMethod.Post, "servers"));
     }
 
     /// <summary>
-    /// A server of another service, or with no label, that holds the
-    /// name is a stranger's: the name is refused and nothing is changed.
+    /// An earlier attempt that is still being created is not answered yet: the create throws so the host retries when
+    /// the server has settled, and nothing is created.
+    /// </summary>
+    [Fact]
+    public async Task Create_EarlierAttemptStillBeingCreated_Throws()
+    {
+        Harness.Cloud.AddServer("web-0142", "initializing", serviceId: 42);
+
+        await Assert.ThrowsAsync<HetznerApiException>(
+            () => Harness.Provider.CreateServerAsync(ProviderHarness.Create(), CancellationToken.None));
+
+        Assert.Equal(0, Harness.Cloud.Count(HttpMethod.Post, "servers"));
+    }
+
+    /// <summary>
+    /// A server of another service, or with no label, that holds the name is a stranger's: the name is refused and
+    /// nothing is changed.
     /// </summary>
     /// <param name="serviceId">The service label of the stranger's server, or <see langword="null"/> for none.</param>
     [Theory]

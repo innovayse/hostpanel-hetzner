@@ -46,8 +46,8 @@ public sealed class PluginManifestTests
     }
 
     /// <summary>
-    /// The manifest promises the virtual server and the listing capabilities,
-    /// and lists a well formed server module, as the host requires.
+    /// The manifest promises the virtual server and the listing capabilities, and lists a well formed server module, as
+    /// the host requires.
     /// </summary>
     [Fact]
     public void Manifest_DeclaresTheVirtualServerCapabilitiesAndAServerModule()
@@ -62,8 +62,8 @@ public sealed class PluginManifestTests
     }
 
     /// <summary>
-    /// The entry point names the provider class, which implements exactly
-    /// the interfaces the capabilities promise and no panel contract.
+    /// The entry point names the provider class, which implements exactly the interfaces the capabilities promise and
+    /// no panel contract.
     /// </summary>
     [Fact]
     public void Manifest_EntryPointIsTheVirtualServerProvider()
@@ -78,8 +78,8 @@ public sealed class PluginManifestTests
     }
 
     /// <summary>
-    /// The provider has the one public constructor the host activates, and it
-    /// takes the configuration and the transport the host always hands over.
+    /// The provider has the one public constructor the host activates, and it takes the configuration and the transport
+    /// the host always hands over.
     /// </summary>
     [Fact]
     public void Provider_HasOnePublicConstructorThatTakesTheConfigurationAndTheTransport()

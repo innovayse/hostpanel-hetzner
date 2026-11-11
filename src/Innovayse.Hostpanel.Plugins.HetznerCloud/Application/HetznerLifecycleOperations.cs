@@ -5,16 +5,19 @@ using Hostpanel.Sdk.Plugins.VirtualServers;
 using Innovayse.Hostpanel.Plugins.HetznerCloud.Application.Interfaces;
 using Innovayse.Hostpanel.Plugins.HetznerCloud.Domain;
 using Innovayse.Hostpanel.Plugins.HetznerCloud.Domain.Enums;
+using Innovayse.Hostpanel.Plugins.HetznerCloud.Domain.Exceptions;
 using Microsoft.Extensions.Logging;
 
 namespace Innovayse.Hostpanel.Plugins.HetznerCloud.Application;
 
 /// <summary>
-/// Create, terminate, rebuild, change plan and reset the root password. A create is keyed on the server name: a
-/// server that already holds the name and carries the label of the same service is the earlier attempt and is
-/// answered <c>AlreadyApplied</c>; a server of another service, or one with no label, holds the name and the
-/// create is refused. A terminate really deletes the server, because Hetzner Cloud bills it by the hour until
-/// it is gone, and a server is only treated as gone when the platform itself answers that it does not exist.
+/// Create, terminate, rebuild, change plan and reset the root password. A create is keyed on the server name: a server
+/// that already holds the name and carries the label of the same service is the earlier attempt and is answered
+/// <c>AlreadyApplied</c> once it has settled; a server of another service, or one with no label, holds the name and the
+/// create is refused. A terminate really deletes the server, because Hetzner Cloud bills it by the hour until it is
+/// gone, and a server is only treated as gone when the platform itself answers that it does not exist. A plan change
+/// writes a resume marker label before it powers the server off and removes it after the server is back as it was, so a
+/// retry of an interrupted change finishes it.
 /// </summary>
 internal sealed class HetznerLifecycleOperations
 {
@@ -33,9 +36,12 @@ internal sealed class HetznerLifecycleOperations
     /// <param name="context">The create.</param>
     /// <param name="ct">Cancellation token.</param>
     /// <returns>
-    /// The server, or a refusal. The root password the platform
-    /// generated is returned only by the call that created the server.
+    /// The server, or a refusal. The root password the platform generated is returned only by the call that created the
+    /// server.
     /// </returns>
+    /// <exception cref="HetznerApiException">
+    /// The earlier attempt is still being created, so the host retries when it has settled.
+    /// </exception>
     public async Task<ValueResult<VirtualServerInstance, PanelRefusalReason>> CreateAsync(
         IHetznerApi api,
         VirtualServerCreateContext context,
@@ -69,7 +75,7 @@ internal sealed class HetznerLifecycleOperations
 
         if (lookup != HetznerFailure.NotFound)
         {
-            return Refused(HetznerErrors.ToRefusal(lookup));
+            return Refused(HetznerServerAccess.ToRefusal(lookup));
         }
 
         var plan = await api.FindPlanAsync(context.Plan.Name, ct);
@@ -126,7 +132,7 @@ internal sealed class HetznerLifecycleOperations
         {
             return failure == HetznerFailure.NotFound
                 ? PanelActionResult.AlreadyDone()
-                : PanelActionResult.Refused(HetznerErrors.ToRefusal(failure));
+                : PanelActionResult.Refused(HetznerServerAccess.ToRefusal(failure));
         }
 
         _logger.LogInformation("Hetzner Cloud server of service {ServiceId} deleted.", service.ServiceId);
@@ -138,6 +144,7 @@ internal sealed class HetznerLifecycleOperations
     /// <param name="context">The server and the image.</param>
     /// <param name="ct">Cancellation token.</param>
     /// <returns>The root password the platform generated, or a refusal.</returns>
+    /// <exception cref="HetznerApiException">The server is changing state, so the host retries.</exception>
     public async Task<ValueResult<VirtualServerRootPassword, PanelRefusalReason>> RebuildAsync(
         IHetznerApi api,
         VirtualServerRebuildContext context,
@@ -152,7 +159,7 @@ internal sealed class HetznerLifecycleOperations
         var server = loaded.Value;
         if (server.IsSuspended)
         {
-            return HetznerServerAccess.Suspended<VirtualServerRootPassword>();
+            return HetznerServerAccess.AccessDenied<VirtualServerRootPassword>();
         }
 
         HetznerServerAccess.RequireSettled(server);
@@ -176,17 +183,20 @@ internal sealed class HetznerLifecycleOperations
     }
 
     /// <summary>
-    /// Moves a server to another plan. The server is powered off, moved with its disk upgraded to
-    /// the size of the new plan, and powered on again, so it ends running; a plan with a smaller
-    /// disk than the server has now is refused, because the platform cannot shrink a disk.
+    /// Moves a server to another plan. The resume marker is written first, recording whether the server runs; the
+    /// server is then powered off, moved with its disk upgraded to the size of the new plan, powered on again if it was
+    /// running, and the marker is removed. A server that was off stays off. A retry of an interrupted change reads the
+    /// marker and finishes the job. A plan with a smaller disk than the server has now is refused, because the platform
+    /// cannot shrink a disk.
     /// </summary>
     /// <param name="api">The client of the project.</param>
     /// <param name="context">The server and the plan.</param>
     /// <param name="ct">Cancellation token.</param>
     /// <returns>
-    /// <c>AlreadyApplied</c> for a server already on the plan, <c>PackageUnknown</c>
-    /// for a plan that cannot be ordered, otherwise the outcome of the move.
+    /// <c>AlreadyApplied</c> for a server already on the plan with no change under way, <c>PackageUnknown</c> for a
+    /// plan that cannot be ordered, otherwise the outcome of the move.
     /// </returns>
+    /// <exception cref="HetznerApiException">The server is changing state, so the host retries.</exception>
     public async Task<PanelActionResult> ChangePlanAsync(
         IHetznerApi api,
         PanelChangePackageContext context,
@@ -201,12 +211,15 @@ internal sealed class HetznerLifecycleOperations
         var server = loaded.Value;
         if (server.IsSuspended)
         {
-            return PanelActionResult.Refused(PanelRefusalReason.AccessDenied);
+            return HetznerServerAccess.AccessDenied();
         }
 
+        var mark = HetznerLabels.PlanChangeOf(server.Labels);
         if (server.PlanName == context.Package.Name)
         {
-            return PanelActionResult.AlreadyDone();
+            return mark == HetznerPlanChangeMark.None
+                ? PanelActionResult.AlreadyDone()
+                : await ResumePlanChangeAsync(api, server, mark, context.Service, ct);
         }
 
         var plan = await api.FindPlanAsync(context.Package.Name, ct);
@@ -223,6 +236,18 @@ internal sealed class HetznerLifecycleOperations
         }
 
         HetznerServerAccess.RequireSettled(server);
+        if (mark == HetznerPlanChangeMark.None)
+        {
+            mark = server.Status == HetznerServerStatus.Running
+                ? HetznerPlanChangeMark.WasRunning
+                : HetznerPlanChangeMark.WasOff;
+            var marked = await api.SetLabelsAsync(server.Id, HetznerLabels.WithPlanChange(server.Labels, mark), ct);
+            if (marked.Failure is { } notMarked)
+            {
+                return HetznerServerAccess.ActionFor(notMarked);
+            }
+        }
+
         if (server.Status == HetznerServerStatus.Running)
         {
             var stopped = await api.PowerOffAsync(server.Id, ct);
@@ -238,28 +263,22 @@ internal sealed class HetznerLifecycleOperations
             return HetznerServerAccess.ActionFor(notMoved);
         }
 
-        var started = await api.PowerOnAsync(server.Id, ct);
-        if (started.Failure is null)
-        {
-            _logger.LogInformation(
-                "Hetzner Cloud server of service {ServiceId} moved to another plan.",
-                context.Service.ServiceId);
-        }
-
-        return HetznerServerAccess.ActionFor(started, PanelActionResult.Done());
+        var startServer = mark == HetznerPlanChangeMark.WasRunning;
+        return await FinishPlanChangeAsync(api, server, startServer, context.Service, ct);
     }
 
     /// <summary>
-    /// Resets the root password of a running server. Hetzner Cloud cannot set a chosen password, so
-    /// the password the host sent is not used: the platform generates one and the plugin answers it.
+    /// Resets the root password of a running server. Hetzner Cloud cannot set a chosen password, so the password the
+    /// host sent is not used: the platform generates one and the plugin answers it.
     /// </summary>
     /// <param name="api">The client of the project.</param>
     /// <param name="context">The server.</param>
     /// <param name="ct">Cancellation token.</param>
     /// <returns>
-    /// The generated password, <c>AccessDenied</c> for a suspended server,
-    /// <c>Other</c> for a server that is off, or the platform's refusal.
+    /// The generated password, <c>AccessDenied</c> for a suspended server, <c>Other</c> for a server that is off, or
+    /// the platform's refusal.
     /// </returns>
+    /// <exception cref="HetznerApiException">The server is changing state, so the host retries.</exception>
     public async Task<ValueResult<VirtualServerRootPassword, PanelRefusalReason>> ResetRootPasswordAsync(
         IHetznerApi api,
         PanelChangePasswordContext context,
@@ -274,7 +293,7 @@ internal sealed class HetznerLifecycleOperations
         var server = loaded.Value;
         if (server.IsSuspended)
         {
-            return HetznerServerAccess.Suspended<VirtualServerRootPassword>();
+            return HetznerServerAccess.AccessDenied<VirtualServerRootPassword>();
         }
 
         HetznerServerAccess.RequireSettled(server);
@@ -303,15 +322,17 @@ internal sealed class HetznerLifecycleOperations
     }
 
     /// <summary>
-    /// Answers a create that found a server under its name: the
-    /// earlier attempt of the same service, or a stranger's server.
+    /// Answers a create that found a server under its name: the earlier attempt of the same service, or a stranger's
+    /// server. The earlier attempt is answered only once it has settled, because a server that is still being created
+    /// has no address yet and its create may still fail.
     /// </summary>
     /// <param name="server">The server that holds the name.</param>
     /// <param name="serviceId">The host's id of the service that asks.</param>
     /// <returns>
-    /// <c>AlreadyApplied</c> with the server's reference for the same service, otherwise
-    /// <c>NameInvalid</c>. The root password is never available again, so it is not part of the answer.
+    /// <c>AlreadyApplied</c> with the server's reference for the same service, otherwise <c>NameInvalid</c>. The root
+    /// password is never available again, so it is not part of the answer.
     /// </returns>
+    /// <exception cref="HetznerApiException">The earlier attempt is still being created.</exception>
     private static ValueResult<VirtualServerInstance, PanelRefusalReason> EarlierAttempt(
         HetznerServer server,
         int serviceId)
@@ -321,6 +342,7 @@ internal sealed class HetznerLifecycleOperations
             return Refused(PanelRefusalReason.NameInvalid);
         }
 
+        HetznerServerAccess.RequireSettled(server);
         var instance = new VirtualServerInstance(server.Reference, server.Ipv4Address, server.Ipv6Address, null);
         return ValueResult<VirtualServerInstance, PanelRefusalReason>.AlreadyDone(instance);
     }
@@ -331,18 +353,19 @@ internal sealed class HetznerLifecycleOperations
     /// <returns>The reason.</returns>
     private static PanelRefusalReason ReasonForLookup(HetznerFailure failure, PanelRefusalReason unknown)
     {
-        return failure == HetznerFailure.NotFound ? unknown : HetznerErrors.ToRefusal(failure);
+        return failure == HetznerFailure.NotFound ? unknown : HetznerServerAccess.ToRefusal(failure);
     }
 
     /// <summary>
-    /// Answers a create the platform refused. A refused name may be a concurrent attempt of
-    /// the same service that won, so the name is looked up again before it is called taken.
+    /// Answers a create the platform refused. A refused name may be a concurrent attempt of the same service that won,
+    /// so the name is looked up again before it is called taken.
     /// </summary>
     /// <param name="api">The client of the project.</param>
     /// <param name="context">The create.</param>
     /// <param name="failure">Why the platform refused.</param>
     /// <param name="ct">Cancellation token.</param>
     /// <returns>The earlier attempt, or the refusal.</returns>
+    /// <exception cref="HetznerApiException">The earlier attempt is still being created.</exception>
     private static async Task<ValueResult<VirtualServerInstance, PanelRefusalReason>> RefusedCreateAsync(
         IHetznerApi api,
         VirtualServerCreateContext context,
@@ -351,7 +374,7 @@ internal sealed class HetznerLifecycleOperations
     {
         if (failure != HetznerFailure.NameTaken)
         {
-            return Refused(HetznerErrors.ToRefusal(failure));
+            return Refused(HetznerServerAccess.ToRefusal(failure));
         }
 
         var after = await api.FindServerByNameAsync(context.Name, ct);
@@ -361,5 +384,65 @@ internal sealed class HetznerLifecycleOperations
         }
 
         return EarlierAttempt(after.Value, context.Service.ServiceId);
+    }
+
+    /// <summary>
+    /// Finishes a plan change whose server is already on the new plan: the earlier attempt moved it and was interrupted
+    /// before it powered the server on or removed the marker.
+    /// </summary>
+    /// <param name="api">The client of the project.</param>
+    /// <param name="server">The server, on the new plan and carrying the marker.</param>
+    /// <param name="mark">What the marker says about the state the server was in before the change.</param>
+    /// <param name="service">The service, for the log line.</param>
+    /// <param name="ct">Cancellation token.</param>
+    /// <returns>The outcome of the power on, if one is due, and of removing the marker.</returns>
+    /// <exception cref="HetznerApiException">The server is changing state, so the host retries.</exception>
+    private async Task<PanelActionResult> ResumePlanChangeAsync(
+        IHetznerApi api,
+        HetznerServer server,
+        HetznerPlanChangeMark mark,
+        PanelService service,
+        CancellationToken ct)
+    {
+        HetznerServerAccess.RequireSettled(server);
+        var startServer = mark == HetznerPlanChangeMark.WasRunning && server.Status == HetznerServerStatus.Off;
+        return await FinishPlanChangeAsync(api, server, startServer, service, ct);
+    }
+
+    /// <summary>Ends a plan change: powers the server on when it ran before, then removes the marker.</summary>
+    /// <param name="api">The client of the project.</param>
+    /// <param name="server">The server, as it was read before the change.</param>
+    /// <param name="startServer">
+    /// Whether the server is to be powered on: it ran before the change and is off now.
+    /// </param>
+    /// <param name="service">The service, for the log line.</param>
+    /// <param name="ct">Cancellation token.</param>
+    /// <returns>The outcome of the power on, if one is due, and of removing the marker.</returns>
+    private async Task<PanelActionResult> FinishPlanChangeAsync(
+        IHetznerApi api,
+        HetznerServer server,
+        bool startServer,
+        PanelService service,
+        CancellationToken ct)
+    {
+        if (startServer)
+        {
+            var started = await api.PowerOnAsync(server.Id, ct);
+            if (started.Failure is { } notStarted)
+            {
+                return HetznerServerAccess.ActionFor(notStarted);
+            }
+        }
+
+        var unmarked = HetznerLabels.WithPlanChange(server.Labels, HetznerPlanChangeMark.None);
+        var cleared = await api.SetLabelsAsync(server.Id, unmarked, ct);
+        if (cleared.Failure is null)
+        {
+            _logger.LogInformation(
+                "Hetzner Cloud server of service {ServiceId} moved to another plan.",
+                service.ServiceId);
+        }
+
+        return HetznerServerAccess.ActionFor(cleared, PanelActionResult.Done());
     }
 }

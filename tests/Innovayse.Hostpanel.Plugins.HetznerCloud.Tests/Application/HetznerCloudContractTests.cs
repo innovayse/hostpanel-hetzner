@@ -6,8 +6,8 @@ using Innovayse.Hostpanel.Plugins.HetznerCloud.Tests.Support;
 namespace Innovayse.Hostpanel.Plugins.HetznerCloud.Tests.Application;
 
 /// <summary>
-/// The promises of <see cref="IVirtualServerPlugin"/> that the compiler cannot see, checked
-/// with the SDK's own <see cref="VirtualServerContract"/> against the fake Hetzner Cloud.
+/// The promises of <see cref="IVirtualServerPlugin"/> that the compiler cannot see, checked with the SDK's own
+/// <see cref="VirtualServerContract"/> against the fake Hetzner Cloud.
 /// </summary>
 public sealed class HetznerCloudContractTests
 {
@@ -28,7 +28,7 @@ public sealed class HetznerCloudContractTests
         Assert.Equal(1, Harness.Cloud.Count(HttpMethod.Post, "servers"));
         Assert.Single(Harness.Cloud.Servers);
         Assert.Equal(
-            Harness.Cloud.Find("web-0142")!.Id.ToString(System.Globalization.CultureInfo.InvariantCulture),
+            ProviderHarness.Reference(Harness.Cloud.Find("web-0142")!),
             first.Value!.ProvisioningRef);
     }
 
@@ -74,7 +74,7 @@ public sealed class HetznerCloudContractTests
             Harness.Provider,
             new PanelSuspendContext(
                 ProviderHarness.Server(),
-                ProviderHarness.Service(server.Id.ToString(System.Globalization.CultureInfo.InvariantCulture)),
+                ProviderHarness.Service(ProviderHarness.Reference(server)),
                 "overdue"),
             3,
             CancellationToken.None);
@@ -111,7 +111,7 @@ public sealed class HetznerCloudContractTests
             Harness.Provider,
             new PanelTerminateContext(
                 ProviderHarness.Server(),
-                ProviderHarness.Service(server.Id.ToString(System.Globalization.CultureInfo.InvariantCulture)),
+                ProviderHarness.Service(ProviderHarness.Reference(server)),
                 "cancelled"),
             3,
             CancellationToken.None);
@@ -130,7 +130,7 @@ public sealed class HetznerCloudContractTests
             Harness.Provider,
             new PanelChangePackageContext(
                 ProviderHarness.Server(),
-                ProviderHarness.Service(server.Id.ToString(System.Globalization.CultureInfo.InvariantCulture)),
+                ProviderHarness.Service(ProviderHarness.Reference(server)),
                 new PanelPackage("cx32")),
             3,
             CancellationToken.None);
@@ -141,8 +141,8 @@ public sealed class HetznerCloudContractTests
     }
 
     /// <summary>
-    /// Every operation answers NotFound for a server the platform
-    /// does not hold, and the terminate answers AlreadyApplied.
+    /// Every operation answers NotFound for a server the platform does not hold, and the terminate answers
+    /// AlreadyApplied.
     /// </summary>
     [Fact]
     public async Task UnknownServer_IsNotFound()

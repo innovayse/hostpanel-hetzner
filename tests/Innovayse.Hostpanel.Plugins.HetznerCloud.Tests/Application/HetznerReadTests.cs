@@ -133,10 +133,10 @@ public sealed class HetznerReadTests
     [InlineData("-1")]
     public async Task ListServers_ForeignCursor_Throws(string cursor)
     {
-        Func<Task> call1 = () => Harness.Provider.ListServersAsync(
-            new PanelListAccountsContext(ProviderHarness.Server(), cursor),
-            CancellationToken.None);
-        await Assert.ThrowsAsync<ArgumentException>(call1);
+        await Assert.ThrowsAsync<ArgumentException>(
+            () => Harness.Provider.ListServersAsync(
+                new PanelListAccountsContext(ProviderHarness.Server(), cursor),
+                CancellationToken.None));
     }
 
     /// <summary>The connection test reports the number of servers and no version.</summary>
@@ -156,8 +156,8 @@ public sealed class HetznerReadTests
     }
 
     /// <summary>
-    /// A record that cannot be called is NotConfigured and nothing is sent:
-    /// no token, a token with a space, or a server saved without SSL.
+    /// A record that cannot be called is NotConfigured and nothing is sent: no token, a token with a space, or a server
+    /// saved without SSL.
     /// </summary>
     /// <param name="token">The token, or <see langword="null"/>.</param>
     /// <param name="useSsl">The SSL setting.</param>
@@ -170,6 +170,27 @@ public sealed class HetznerReadTests
     {
         var result = await Harness.Provider.TestServerConnectionAsync(
             new PanelTestConnectionContext(ProviderHarness.Server(token, useSsl)),
+            CancellationToken.None);
+
+        Assert.Equal(PanelConnectionOutcome.NotConfigured, result.Outcome);
+        Assert.Empty(Harness.Cloud.Requests);
+        Assert.Equal(0, Harness.Transport.ClientsCreated);
+    }
+
+    /// <summary>
+    /// A record that names a host or a port other than the API's is NotConfigured and nothing is sent, so the token
+    /// cannot be steered to a stranger by a saved server record.
+    /// </summary>
+    /// <param name="host">The host name the record names.</param>
+    /// <param name="port">The port the record names, or <see langword="null"/> for none.</param>
+    [Theory]
+    [InlineData("api.hetzner.example.test", null)]
+    [InlineData("evil.example.test", null)]
+    [InlineData(ProviderHarness.Host, 8443)]
+    public async Task TestConnection_ForeignHostOrPort_IsNotConfiguredAndSendsNothing(string host, int? port)
+    {
+        var result = await Harness.Provider.TestServerConnectionAsync(
+            new PanelTestConnectionContext(ProviderHarness.Server(host: host, port: port)),
             CancellationToken.None);
 
         Assert.Equal(PanelConnectionOutcome.NotConfigured, result.Outcome);

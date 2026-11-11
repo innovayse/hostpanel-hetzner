@@ -2,6 +2,7 @@ using System.Globalization;
 using Hostpanel.Sdk.Plugins.VirtualServers;
 using Innovayse.Hostpanel.Plugins.HetznerCloud.Application.Interfaces;
 using Innovayse.Hostpanel.Plugins.HetznerCloud.Domain;
+using Innovayse.Hostpanel.Plugins.HetznerCloud.Domain.Enums;
 using Innovayse.Hostpanel.Plugins.HetznerCloud.Domain.Exceptions;
 using Innovayse.Hostpanel.Plugins.HetznerCloud.Infrastructure.Configuration;
 using Innovayse.Hostpanel.Plugins.HetznerCloud.Infrastructure.Dtos;

@@ -213,16 +213,15 @@ internal sealed class HetznerReadOperations
     }
 
     /// <summary>
-    /// Tells whether an exception means the platform could not be reached, as opposed to a cancelled call.
+    /// Tells whether an exception means the platform answered unusably or not at all, as opposed to a cancelled call.
     /// </summary>
     /// <param name="exception">The exception.</param>
     /// <param name="ct">The token of the call.</param>
     /// <returns>
-    /// <see langword="true"/> for a failed connection or an unusable answer while the call was not cancelled.
+    /// <see langword="true"/> for a <see cref="HetznerApiException"/> while the call was not cancelled.
     /// </returns>
     private static bool CannotBeReached(Exception exception, CancellationToken ct)
     {
-        var unreachable = exception is HetznerApiException or OperationCanceledException;
-        return unreachable && !ct.IsCancellationRequested;
+        return exception is HetznerApiException && !ct.IsCancellationRequested;
     }
 }

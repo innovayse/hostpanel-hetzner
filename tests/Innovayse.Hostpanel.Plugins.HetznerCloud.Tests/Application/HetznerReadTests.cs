@@ -227,6 +227,19 @@ public sealed class HetznerReadTests
         Assert.Equal(PanelConnectionOutcome.Unreachable, result.Outcome);
     }
 
+    /// <summary>A call the client's own timeout cuts off is Unreachable, never an exception.</summary>
+    [Fact]
+    public async Task TestConnection_ClientTimeout_IsUnreachable()
+    {
+        Harness.Cloud.Override = _ => throw new TaskCanceledException("The request timed out.");
+
+        var result = await Harness.Provider.TestServerConnectionAsync(
+            new PanelTestConnectionContext(ProviderHarness.Server()),
+            CancellationToken.None);
+
+        Assert.Equal(PanelConnectionOutcome.Unreachable, result.Outcome);
+    }
+
     /// <summary>A server error, a rate limit and an answer that is not the platform's are all Unreachable.</summary>
     /// <param name="status">The HTTP status of the answer.</param>
     [Theory]

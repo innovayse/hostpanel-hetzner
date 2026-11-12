@@ -1,7 +1,8 @@
 using System.Net.Http.Headers;
 using System.Net.Http.Json;
-using System.Text;
 using System.Text.Json;
+using Hostpanel.Sdk.Plugins.Enums;
+using Hostpanel.Sdk.Plugins.Http;
 using Innovayse.Hostpanel.Plugins.HetznerCloud.Domain;
 using Innovayse.Hostpanel.Plugins.HetznerCloud.Domain.Enums;
 using Innovayse.Hostpanel.Plugins.HetznerCloud.Domain.Exceptions;
@@ -12,8 +13,9 @@ using Microsoft.Extensions.Logging;
 namespace Innovayse.Hostpanel.Plugins.HetznerCloud.Infrastructure;
 
 /// <summary>
-/// Sends one call on the client the host's transport provides and reads its answer. A success is the JSON the caller
-/// asked for. An error answer is decided from its HTTP status and its short code alone
+/// Sends one call on the client the host's transport provides and reads its answer, with <see cref="PluginHttp"/>
+/// bounding the headers and the body by a deadline and the body by a size, and checking where the answer came from. A
+/// success is the JSON the caller asked for. An error answer is decided from its HTTP status and its short code alone
 /// (<see cref="HetznerErrors.Classify"/>): a clear, final refusal comes back as a failure, everything else (a rate
 /// limit, a locked server, a server error, a body that is not the platform's JSON, a platform that cannot be reached
 /// or does not answer in time) is thrown, with no inner exception because the message of a transport fault names the
@@ -24,9 +26,6 @@ internal sealed class HetznerSender
     /// <summary>The media type the plugin asks the platform to answer in and sends.</summary>
     private const string JsonMediaType = "application/json";
 
-    /// <summary>The bytes read from an answer at a time.</summary>
-    private const int ChunkBytes = 16 * 1024;
-
     /// <summary>
     /// How the plugin reads and writes JSON: the plain defaults, so a name must match its Wire record exactly and a
     /// number in a string is not a number. The wire names are pinned on the Wire records.
@@ -34,7 +33,10 @@ internal sealed class HetznerSender
     private static readonly JsonSerializerOptions Json = new();
 
     /// <summary>The client from the host's transport; the host owns its connection pool.</summary>
-    private readonly HttpClient _http;
+    private readonly HttpClient _client;
+
+    /// <summary>Sends a request under a deadline and reads a body up to a limit.</summary>
+    private readonly PluginHttp _http;
 
     /// <summary>Where the API answers and the token the requests are signed with.</summary>
     private readonly HetznerEndpoint _endpoint;
@@ -45,10 +47,12 @@ internal sealed class HetznerSender
     /// <summary>Initializes the sender.</summary>
     /// <param name="http">The client created by the host's transport for this operation.</param>
     /// <param name="endpoint">Where the API answers and the token to sign with.</param>
+    /// <param name="time">The clock the deadlines of a call are measured on.</param>
     /// <param name="logger">Structured logger.</param>
-    public HetznerSender(HttpClient http, HetznerEndpoint endpoint, ILogger logger)
+    public HetznerSender(HttpClient http, HetznerEndpoint endpoint, TimeProvider time, ILogger logger)
     {
-        _http = http;
+        _client = http;
+        _http = new PluginHttp(time);
         _endpoint = endpoint;
         _logger = logger;
     }
@@ -72,51 +76,37 @@ internal sealed class HetznerSender
             message.Content = JsonContent.Create(body, body.GetType(), null, Json);
         }
 
+        HttpResponseMessage response;
+        try
+        {
+            response = await _http.SendAsync(_client, message, HetznerLimits.Timeout, ct);
+        }
+        catch (PluginHttpException exception)
+        {
+            throw Translate(call, null, exception);
+        }
+
         int status;
         string text;
         bool succeeded;
-        try
+        using (response)
         {
-            // Headers only: the client would otherwise buffer the whole body, with no limit, before the plugin sees it.
-            using var response = await _http.SendAsync(message, HttpCompletionOption.ResponseHeadersRead, ct);
-            // The client follows redirects, so the answer can come from another host: it is trusted only from the API.
-            if (!HetznerEndpoint.IsApiAddress(response.RequestMessage?.RequestUri))
-            {
-                throw new HetznerApiException(
-                    HetznerApiProblem.ForeignAddress,
-                    call.Operation,
-                    (int)response.StatusCode,
-                    "the answer did not come from the API");
-            }
-
             status = (int)response.StatusCode;
             succeeded = response.IsSuccessStatusCode;
-            text = await ReadBodyAsync(call, response, ct);
-        }
-        catch (OperationCanceledException exception) when (!ct.IsCancellationRequested)
-        {
-            // The caller did not cancel, so the client's own timeout fired: the outcome is unknown, not cancelled.
-            _logger.LogWarning(
-                "Hetzner Cloud {Operation} timed out ({Reason}).",
-                call.Operation,
-                exception.GetType().Name);
-            throw new HetznerApiException(
-                HetznerApiProblem.TimedOut,
-                call.Operation,
-                "the platform did not answer in time");
-        }
-        catch (Exception exception) when (exception is HttpRequestException or IOException)
-        {
-            // The message and the inner exceptions of a transport fault name the host and the port, so none is kept
-            // and only the type of the fault is logged.
-            _logger.LogWarning(
-                "Hetzner Cloud {Operation} could not reach the platform ({Reason}).",
-                call.Operation,
-                exception.GetType().Name);
-            throw new HetznerApiException(
-                HetznerApiProblem.Unreachable,
-                call.Operation,
-                "the platform could not be reached");
+            try
+            {
+                // The answer is trusted only when it came from the API, also after a redirect.
+                PluginHttp.EnsureFinalHost(response, _endpoint.BaseAddress);
+                text = await _http.ReadBoundedAsync(
+                    response,
+                    HetznerLimits.MaxResponseBytes,
+                    HetznerLimits.Timeout,
+                    ct);
+            }
+            catch (PluginHttpException exception)
+            {
+                throw Translate(call, status, exception);
+            }
         }
 
         if (succeeded)
@@ -166,53 +156,53 @@ internal sealed class HetznerSender
     }
 
     /// <summary>
-    /// Reads the body of an answer, at most <see cref="HetznerLimits.MaxResponseBytes"/> bytes, so a hostile or broken
-    /// peer cannot make the plugin hold an unbounded body in memory.
+    /// Turns a fault of the HTTP helper into the plugin's own exception. This is the one place the faults are mapped.
     /// </summary>
-    /// <param name="call">The call it answers.</param>
-    /// <param name="response">The answer.</param>
-    /// <param name="ct">Cancellation token.</param>
-    /// <returns>The body as text.</returns>
-    /// <exception cref="HetznerApiException">The body is larger than the limit.</exception>
-    private static async Task<string> ReadBodyAsync(
-        HetznerCall call,
-        HttpResponseMessage response,
-        CancellationToken ct)
+    /// <param name="call">The call.</param>
+    /// <param name="status">The HTTP status, or <see langword="null"/> when no answer had arrived.</param>
+    /// <param name="exception">The fault; it holds no address, and only its kind is logged.</param>
+    /// <returns>The exception to throw.</returns>
+    private HetznerApiException Translate(HetznerCall call, int? status, PluginHttpException exception)
     {
-        if (response.Content.Headers.ContentLength > HetznerLimits.MaxResponseBytes)
+        switch (exception.Fault)
         {
-            throw TooLarge(call, response);
+            case PluginHttpFault.TooLarge:
+                return Refuse(HetznerApiProblem.InvalidAnswer, call, status, "the answer is too large to read");
+            case PluginHttpFault.UnexpectedHost:
+                return Refuse(HetznerApiProblem.ForeignAddress, call, status, "the answer did not come from the API");
+            case PluginHttpFault.TimedOut:
+                _logger.LogWarning("Hetzner Cloud {Operation} timed out ({Reason}).", call.Operation, exception.Fault);
+                return new HetznerApiException(
+                    HetznerApiProblem.TimedOut,
+                    call.Operation,
+                    "the platform did not answer in time");
+            case PluginHttpFault.Transport:
+                _logger.LogWarning(
+                    "Hetzner Cloud {Operation} could not reach the platform ({Reason}).",
+                    call.Operation,
+                    exception.Fault);
+                return new HetznerApiException(
+                    HetznerApiProblem.Unreachable,
+                    call.Operation,
+                    "the platform could not be reached");
+            default:
+                throw new InvalidOperationException("Unknown HTTP fault.");
         }
-
-        await using var stream = await response.Content.ReadAsStreamAsync(ct);
-        using var body = new MemoryStream();
-        var chunk = new byte[ChunkBytes];
-        int read;
-        while ((read = await stream.ReadAsync(chunk, ct)) > 0)
-        {
-            // The header can be missing or false, so the bytes are counted as they arrive.
-            if (body.Length + read > HetznerLimits.MaxResponseBytes)
-            {
-                throw TooLarge(call, response);
-            }
-
-            body.Write(chunk, 0, read);
-        }
-
-        return Encoding.UTF8.GetString(body.GetBuffer(), 0, (int)body.Length);
     }
 
-    /// <summary>Builds the exception for an answer that is larger than the plugin reads.</summary>
-    /// <param name="call">The call it answers.</param>
-    /// <param name="response">The answer.</param>
-    /// <returns>The exception, naming the call and the HTTP status only.</returns>
-    private static HetznerApiException TooLarge(HetznerCall call, HttpResponseMessage response)
+    /// <summary>
+    /// Builds the exception for a fault that concerns an answer, naming its HTTP status when there is one.
+    /// </summary>
+    /// <param name="problem">The kind of problem.</param>
+    /// <param name="call">The call.</param>
+    /// <param name="status">The HTTP status, or <see langword="null"/>.</param>
+    /// <param name="text">The short problem.</param>
+    /// <returns>The exception.</returns>
+    private static HetznerApiException Refuse(HetznerApiProblem problem, HetznerCall call, int? status, string text)
     {
-        return new HetznerApiException(
-            HetznerApiProblem.InvalidAnswer,
-            call.Operation,
-            (int)response.StatusCode,
-            "the answer is too large to read");
+        return status is { } code
+            ? new HetznerApiException(problem, call.Operation, code, text)
+            : new HetznerApiException(problem, call.Operation, text);
     }
 
     /// <summary>Reads the short error code of an error answer.</summary>

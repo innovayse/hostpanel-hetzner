@@ -27,11 +27,11 @@ internal sealed class HetznerApiClient : IHetznerApi
     /// <summary>Initializes the client.</summary>
     /// <param name="http">The client created by the host's transport for this operation.</param>
     /// <param name="endpoint">Where the API answers and the token to sign with.</param>
-    /// <param name="time">The clock the waits for an action are measured on.</param>
+    /// <param name="time">The clock the deadline of a call and the waits for an action are measured on.</param>
     /// <param name="logger">Structured logger.</param>
     public HetznerApiClient(HttpClient http, HetznerEndpoint endpoint, TimeProvider time, ILogger logger)
     {
-        _sender = new HetznerSender(http, endpoint, logger);
+        _sender = new HetznerSender(http, endpoint, time, logger);
         _waiter = new HetznerActionWaiter(_sender, time);
     }
 

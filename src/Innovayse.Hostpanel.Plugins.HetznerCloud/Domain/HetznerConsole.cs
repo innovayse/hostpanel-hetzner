@@ -1,4 +1,5 @@
 using System.Text;
+using Hostpanel.Sdk.Plugins.Diagnostics;
 
 namespace Innovayse.Hostpanel.Plugins.HetznerCloud.Domain;
 
@@ -18,9 +19,6 @@ public sealed record HetznerConsole(string Url)
 
     /// <summary>The name of the fragment member that carries the VNC password.</summary>
     public const string PasswordMember = "password";
-
-    /// <summary>The text that stands for a secret in a printed record.</summary>
-    private const string Mask = "***";
 
     /// <summary>Builds the console address from the two members Hetzner Cloud answers.</summary>
     /// <param name="webSocketAddress">The <c>wss_url</c> member.</param>
@@ -51,7 +49,7 @@ public sealed record HetznerConsole(string Url)
     /// <returns>Always <see langword="true"/>: members are written.</returns>
     private bool PrintMembers(StringBuilder builder)
     {
-        builder.Append("Url = ").Append(Mask);
+        builder.Append("Url = ").Append(SecretMask.Text);
         return true;
     }
 }

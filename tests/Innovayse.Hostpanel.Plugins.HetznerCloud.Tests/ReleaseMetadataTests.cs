@@ -118,7 +118,7 @@ public sealed class ReleaseMetadataTests
     }
 
     /// <summary>
-    /// The manifest declares the version 1.0.0 being released, and the changelog has a section for it, long enough for
+    /// The manifest declares the version 1.0.1 being released, and the changelog has a section for it, long enough for
     /// the marketplace to accept it as release notes.
     /// </summary>
     [Fact]
@@ -127,8 +127,8 @@ public sealed class ReleaseMetadataTests
         using var manifest = RepositoryFiles.ReadManifest();
         var lines = ReadChangelogLines();
 
-        Assert.Equal("1.0.0", Text(manifest, "version"));
-        var heading = "## [1.0.0]";
+        Assert.Equal("1.0.1", Text(manifest, "version"));
+        var heading = "## [1.0.1]";
         var start = Array.FindIndex(lines, line => line.StartsWith(heading, StringComparison.Ordinal));
         Assert.True(start >= 0, "CHANGELOG.md has no section '" + heading + "'.");
 

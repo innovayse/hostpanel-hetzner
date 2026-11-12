@@ -74,6 +74,7 @@ internal sealed class HetznerSender
 
         int status;
         string text;
+        bool succeeded;
         try
         {
             // Headers only: the client would otherwise buffer the whole body, with no limit, before the plugin sees it.
@@ -89,6 +90,7 @@ internal sealed class HetznerSender
             }
 
             status = (int)response.StatusCode;
+            succeeded = response.IsSuccessStatusCode;
             text = await ReadBodyAsync(call, response, ct);
         }
         catch (OperationCanceledException exception) when (!ct.IsCancellationRequested)
@@ -117,7 +119,7 @@ internal sealed class HetznerSender
                 "the platform could not be reached");
         }
 
-        if (response.IsSuccessStatusCode)
+        if (succeeded)
         {
             return HetznerResult<TWire>.Accept(Read<TWire>(call, status, text));
         }

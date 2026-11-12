@@ -1,5 +1,6 @@
 using System.Net.Http.Headers;
 using System.Net.Http.Json;
+using System.Text;
 using System.Text.Json;
 using Hostpanel.Sdk.Plugins.Enums;
 using Hostpanel.Sdk.Plugins.Http;
@@ -97,11 +98,12 @@ internal sealed class HetznerSender
             {
                 // The answer is trusted only when it came from the API, also after a redirect.
                 PluginHttp.EnsureFinalHost(response, _endpoint.BaseAddress);
-                text = await _http.ReadBoundedAsync(
+                var bytes = await _http.ReadBoundedAsync(
                     response,
                     HetznerLimits.MaxResponseBytes,
                     HetznerLimits.Timeout,
                     ct);
+                text = Encoding.UTF8.GetString(bytes);
             }
             catch (PluginHttpException exception)
             {

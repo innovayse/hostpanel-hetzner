@@ -53,7 +53,7 @@ internal static class HetznerServerAccess
             HetznerFailure.Protected => PanelRefusalReason.Other,
             // NotFound has no reason of its own, and a value outside the enum is no failure the plugin knows, so
             // both are an answer the plugin cannot act on.
-            _ => throw new HetznerApiException(UnexpectedNotFound),
+            _ => throw new HetznerApiException(HetznerApiProblem.Unexpected, UnexpectedNotFound),
         };
     }
 
@@ -123,7 +123,9 @@ internal static class HetznerServerAccess
     {
         if (server.Status is not (HetznerServerStatus.Running or HetznerServerStatus.Off))
         {
-            throw new HetznerApiException("the server is changing state or its state is unknown");
+            throw new HetznerApiException(
+                HetznerApiProblem.ServerBusy,
+                "the server is changing state or its state is unknown");
         }
     }
 }

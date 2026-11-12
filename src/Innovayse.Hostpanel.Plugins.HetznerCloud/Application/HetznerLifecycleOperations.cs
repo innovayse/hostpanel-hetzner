@@ -186,8 +186,9 @@ internal sealed class HetznerLifecycleOperations
     /// Moves a server to another plan. The resume marker is written first, recording whether the server runs; the
     /// server is then powered off, moved with its disk upgraded to the size of the new plan, powered on again if it was
     /// running, and the marker is removed. A server that was off stays off. A retry of an interrupted change reads the
-    /// marker and finishes the job. A plan with a smaller disk than the server has now is refused, because the platform
-    /// cannot shrink a disk.
+    /// marker and finishes the job. If the platform refuses the move after the power off, the server is powered on
+    /// again when it was running, the marker is removed and the refusal is the answer. A plan with a smaller disk than
+    /// the server has now is refused, because the platform cannot shrink a disk.
     /// </summary>
     /// <param name="api">The client of the project.</param>
     /// <param name="context">The server and the plan.</param>
@@ -260,7 +261,7 @@ internal sealed class HetznerLifecycleOperations
         var moved = await api.ChangePlanAsync(server.Id, context.Package.Name, ct);
         if (moved.Failure is { } notMoved)
         {
-            return HetznerServerAccess.ActionFor(notMoved);
+            return await RefusedMoveAsync(api, server, mark, notMoved, ct);
         }
 
         var startServer = mark == HetznerPlanChangeMark.WasRunning;
@@ -384,6 +385,42 @@ internal sealed class HetznerLifecycleOperations
         }
 
         return EarlierAttempt(after.Value, context.Service.ServiceId);
+    }
+
+    /// <summary>
+    /// Answers a plan change the platform refused after the server was powered off. A clean refusal is final, so the
+    /// retry would meet the same refusal and the server must not be left off: it is powered on again when the marker
+    /// says it ran before the change, and the marker is removed. If either step is itself refused, the marker stays and
+    /// that refusal is the answer, so a retry can still put the server back.
+    /// </summary>
+    /// <param name="api">The client of the project.</param>
+    /// <param name="server">The server, as it was read before the change.</param>
+    /// <param name="mark">What the marker says about the state the server was in before the change.</param>
+    /// <param name="refusal">Why the platform refused the move.</param>
+    /// <param name="ct">Cancellation token.</param>
+    /// <returns>The refusal of the move, or the refusal of putting the server back.</returns>
+    /// <exception cref="HetznerApiException">
+    /// The platform answered something that leaves the outcome unknown.
+    /// </exception>
+    private static async Task<PanelActionResult> RefusedMoveAsync(
+        IHetznerApi api,
+        HetznerServer server,
+        HetznerPlanChangeMark mark,
+        HetznerFailure refusal,
+        CancellationToken ct)
+    {
+        if (mark == HetznerPlanChangeMark.WasRunning)
+        {
+            var started = await api.PowerOnAsync(server.Id, ct);
+            if (started.Failure is { } notStarted)
+            {
+                return HetznerServerAccess.ActionFor(notStarted);
+            }
+        }
+
+        var unmarked = HetznerLabels.WithPlanChange(server.Labels, HetznerPlanChangeMark.None);
+        var cleared = await api.SetLabelsAsync(server.Id, unmarked, ct);
+        return HetznerServerAccess.ActionFor(cleared, HetznerServerAccess.ActionFor(refusal));
     }
 
     /// <summary>

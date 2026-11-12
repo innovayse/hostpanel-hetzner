@@ -116,4 +116,28 @@ public sealed class HetznerEndpointTests
         Assert.Equal("Bearer " + FakeHetznerCloud.Token, endpoint.Authorization().ToString());
         Assert.DoesNotContain(FakeHetznerCloud.Token, endpoint.ToString(), StringComparison.Ordinal);
     }
+
+    /// <summary>Only HTTPS on the API host and the standard port is the API's address, in any letter case.</summary>
+    /// <param name="address">The address.</param>
+    /// <param name="expected">Whether it is the API's.</param>
+    [Theory]
+    [InlineData("https://api.hetzner.cloud/v1/servers/1", true)]
+    [InlineData("https://API.Hetzner.Cloud:443/v1/servers/1", true)]
+    [InlineData("http://api.hetzner.cloud/v1/servers/1", false)]
+    [InlineData("https://api.hetzner.cloud:8443/v1/servers/1", false)]
+    [InlineData("https://other.example.test/v1/servers/1", false)]
+    [InlineData("https://api.hetzner.cloud.example.test/v1/servers/1", false)]
+    [InlineData("https://sub.api.hetzner.cloud/v1/servers/1", false)]
+    public void IsApiAddress_Address_IsTheApiOnlyOnItsHostSchemeAndPort(string address, bool expected)
+    {
+        Assert.Equal(expected, HetznerEndpoint.IsApiAddress(new Uri(address)));
+    }
+
+    /// <summary>A missing or relative address is never the API's.</summary>
+    [Fact]
+    public void IsApiAddress_MissingOrRelative_IsNotTheApi()
+    {
+        Assert.False(HetznerEndpoint.IsApiAddress(null));
+        Assert.False(HetznerEndpoint.IsApiAddress(new Uri("/v1/servers/1", UriKind.Relative)));
+    }
 }

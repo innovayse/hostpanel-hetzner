@@ -332,7 +332,7 @@ internal sealed class HetznerApiClient : IHetznerApi
 
             if (next <= page || page >= HetznerPaging.MaxPages)
             {
-                throw new HetznerApiException(operation, "the list does not end");
+                throw new HetznerApiException(HetznerApiProblem.InvalidAnswer, operation, "the list does not end");
             }
 
             page = next;
@@ -383,7 +383,8 @@ internal sealed class HetznerApiClient : IHetznerApi
     /// <exception cref="HetznerApiException">The answer holds no action, or the action did not succeed.</exception>
     private async Task WaitForAsync(string operation, HetznerCommandReplyWire reply, CancellationToken ct)
     {
-        var action = reply.Action ?? throw new HetznerApiException(operation, "the answer holds no action");
+        var action = reply.Action
+            ?? throw new HetznerApiException(HetznerApiProblem.InvalidAnswer, operation, "the answer holds no action");
         await _waiter.WaitAsync(action, ct);
     }
 }

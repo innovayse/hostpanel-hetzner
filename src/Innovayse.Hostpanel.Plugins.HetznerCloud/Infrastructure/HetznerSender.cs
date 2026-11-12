@@ -3,6 +3,7 @@ using System.Net.Http.Json;
 using System.Text;
 using System.Text.Json;
 using Innovayse.Hostpanel.Plugins.HetznerCloud.Domain;
+using Innovayse.Hostpanel.Plugins.HetznerCloud.Domain.Enums;
 using Innovayse.Hostpanel.Plugins.HetznerCloud.Domain.Exceptions;
 using Innovayse.Hostpanel.Plugins.HetznerCloud.Infrastructure.Configuration;
 using Innovayse.Hostpanel.Plugins.HetznerCloud.Infrastructure.Dtos;
@@ -25,8 +26,11 @@ internal sealed class HetznerSender
     /// <summary>The bytes read from an answer at a time.</summary>
     private const int ChunkBytes = 16 * 1024;
 
-    /// <summary>How the plugin reads and writes JSON; the wire names are pinned on the Wire records.</summary>
-    private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
+    /// <summary>
+    /// How the plugin reads and writes JSON: the plain defaults, so a name must match its Wire record exactly and a
+    /// number in a string is not a number. The wire names are pinned on the Wire records.
+    /// </summary>
+    private static readonly JsonSerializerOptions Json = new();
 
     /// <summary>The client from the host's transport; the host owns its connection pool.</summary>
     private readonly HttpClient _http;
@@ -69,6 +73,16 @@ internal sealed class HetznerSender
 
         // Headers only: the client would otherwise buffer the whole body, with no limit, before the plugin sees it.
         using var response = await _http.SendAsync(message, HttpCompletionOption.ResponseHeadersRead, ct);
+        // The client follows redirects, so the answer can come from another host: it is trusted only from the API.
+        if (!HetznerEndpoint.IsApiAddress(response.RequestMessage?.RequestUri))
+        {
+            throw new HetznerApiException(
+                HetznerApiProblem.ForeignAddress,
+                call.Operation,
+                (int)response.StatusCode,
+                "the answer did not come from the API");
+        }
+
         var status = (int)response.StatusCode;
         var text = await ReadBodyAsync(call, response, ct);
         if (response.IsSuccessStatusCode)
@@ -85,7 +99,7 @@ internal sealed class HetznerSender
 
         var known = HetznerErrors.SafeCode(code);
         var problem = known is null ? "unexpected answer" : $"unexpected answer ({known})";
-        throw new HetznerApiException(call.Operation, status, problem);
+        throw new HetznerApiException(HetznerErrors.ProblemOf(status), call.Operation, status, problem);
     }
 
     /// <summary>Reads the JSON of a successful answer.</summary>
@@ -110,7 +124,11 @@ internal sealed class HetznerSender
 
         // An empty body, the JSON null and text that is not JSON are one problem for the caller: the answer is not the
         // platform's, so the outcome of the call is unknown.
-        return wire ?? throw new HetznerApiException(call.Operation, status, "the answer is not the expected JSON");
+        return wire ?? throw new HetznerApiException(
+            HetznerApiProblem.InvalidAnswer,
+            call.Operation,
+            status,
+            "the answer is not the expected JSON");
     }
 
     /// <summary>
@@ -156,7 +174,11 @@ internal sealed class HetznerSender
     /// <returns>The exception, naming the call and the HTTP status only.</returns>
     private static HetznerApiException TooLarge(HetznerCall call, HttpResponseMessage response)
     {
-        return new HetznerApiException(call.Operation, (int)response.StatusCode, "the answer is too large to read");
+        return new HetznerApiException(
+            HetznerApiProblem.InvalidAnswer,
+            call.Operation,
+            (int)response.StatusCode,
+            "the answer is too large to read");
     }
 
     /// <summary>Reads the short error code of an error answer.</summary>

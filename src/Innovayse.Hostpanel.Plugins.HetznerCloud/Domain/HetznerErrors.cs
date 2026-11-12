@@ -49,6 +49,15 @@ public static class HetznerErrors
     /// <summary>The HTTP status the platform also uses for a value that is taken.</summary>
     private const int UnprocessableStatus = (int)HttpStatusCode.UnprocessableEntity;
 
+    /// <summary>The HTTP status of an answer for too many requests.</summary>
+    private const int RateLimitedStatus = (int)HttpStatusCode.TooManyRequests;
+
+    /// <summary>The HTTP status of an answer for a server that another action holds.</summary>
+    private const int LockedStatus = (int)HttpStatusCode.Locked;
+
+    /// <summary>The lowest HTTP status of an answer for a fault of the platform.</summary>
+    private const int ServerErrorStatus = (int)HttpStatusCode.InternalServerError;
+
     /// <summary>Decides whether an error answer is one of the clear, final refusals.</summary>
     /// <param name="httpStatus">The HTTP status of the answer.</param>
     /// <param name="code">
@@ -69,6 +78,27 @@ public static class HetznerErrors
             (ConflictStatus or UnprocessableStatus, UniquenessCode) => HetznerFailure.NameTaken,
             (ForbiddenStatus, ProtectedCode) => HetznerFailure.Protected,
             _ => null,
+        };
+    }
+
+    /// <summary>
+    /// Names the kind of problem an error answer is that <see cref="Classify"/> did not take for a clear refusal. The
+    /// kind comes from the HTTP status alone.
+    /// </summary>
+    /// <param name="httpStatus">The HTTP status of the answer.</param>
+    /// <returns>
+    /// <see cref="HetznerApiProblem.RateLimited"/> for 429, <see cref="HetznerApiProblem.Locked"/> for 423,
+    /// <see cref="HetznerApiProblem.ServerError"/> for 500 and above, otherwise
+    /// <see cref="HetznerApiProblem.Unexpected"/>.
+    /// </returns>
+    public static HetznerApiProblem ProblemOf(int httpStatus)
+    {
+        return httpStatus switch
+        {
+            RateLimitedStatus => HetznerApiProblem.RateLimited,
+            LockedStatus => HetznerApiProblem.Locked,
+            >= ServerErrorStatus => HetznerApiProblem.ServerError,
+            _ => HetznerApiProblem.Unexpected,
         };
     }
 

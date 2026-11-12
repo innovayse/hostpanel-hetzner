@@ -128,17 +128,22 @@ internal sealed class FakeHetznerCloud : HttpMessageHandler
             request.Headers.Authorization?.ToString() ?? string.Empty);
         Requests.Add(recorded);
 
-        if (Override?.Invoke(recorded) is { } forced)
-        {
-            return forced;
-        }
+        var answer = Override?.Invoke(recorded) ?? Authorize(recorded);
 
-        if (recorded.Authorization != "Bearer " + AcceptedToken)
-        {
-            return Error(HttpStatusCode.Unauthorized, "unauthorized");
-        }
+        // The real handler sets it to the request the answer finally came from, after any redirect; a test that
+        // simulates a redirect sets its own.
+        answer.RequestMessage ??= request;
+        return answer;
+    }
 
-        return Route(recorded);
+    /// <summary>Checks the token and answers the request by its method and path.</summary>
+    /// <param name="recorded">The request, already recorded.</param>
+    /// <returns>The answer.</returns>
+    private HttpResponseMessage Authorize(RecordedRequest recorded)
+    {
+        return recorded.Authorization != "Bearer " + AcceptedToken
+            ? Error(HttpStatusCode.Unauthorized, "unauthorized")
+            : Route(recorded);
     }
 
     /// <summary>Builds an error answer.</summary>

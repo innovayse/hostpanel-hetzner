@@ -74,4 +74,20 @@ public sealed class HetznerErrorsTests
     {
         Assert.Null(HetznerErrors.SafeCode(new string('a', HetznerErrors.MaxCodeLength + 1)));
     }
+
+    /// <summary>An answer that is not a clear refusal is named by its HTTP status alone.</summary>
+    /// <param name="status">The HTTP status.</param>
+    /// <param name="expected">The kind of problem.</param>
+    [Theory]
+    [InlineData(429, HetznerApiProblem.RateLimited)]
+    [InlineData(423, HetznerApiProblem.Locked)]
+    [InlineData(500, HetznerApiProblem.ServerError)]
+    [InlineData(503, HetznerApiProblem.ServerError)]
+    [InlineData(404, HetznerApiProblem.Unexpected)]
+    [InlineData(422, HetznerApiProblem.Unexpected)]
+    [InlineData(302, HetznerApiProblem.Unexpected)]
+    public void ProblemOf_Status_NamesTheKind(int status, HetznerApiProblem expected)
+    {
+        Assert.Equal(expected, HetznerErrors.ProblemOf(status));
+    }
 }

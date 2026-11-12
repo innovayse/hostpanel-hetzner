@@ -65,6 +65,9 @@ None. Everything the plugin needs arrives with the server record. The location o
   running (`was-running`) or off (`was-off`), and removes it after the server is back as it was. A change that is interrupted
   leaves the label; its retry finishes the job: it moves the server if it is not yet on the new plan, powers it on when it was
   running and removes the label. A server that was off before the change stays off.
+  If the platform cleanly refuses the move after the power off (for example a protected server), the plugin powers the server
+  on again when the label says it was running, removes the label and answers the refusal, so a refusal never leaves a server
+  off.
 - Labels are replaced as a whole by Hetzner Cloud, so a label written by someone else between the read and the write can be lost.
 - A listing that runs while servers are deleted can miss a server, because the pages are numbered.
 
@@ -82,6 +85,8 @@ before the first release:
 - Memory and disk are in gigabytes of 1024 * 1024 * 1024 bytes.
 - The IPv6 address of a server is the first address (`::1`) of the /64 network the API reports.
 - `change_type` with `upgrade_disk` needs a powered off server; `reset_password` needs a running server with the guest agent.
+- A `rebuild` is not idempotent when its answer is lost: the plugin cannot tell that it already ran, so the host's retry
+  wipes the disk again and the platform issues a new root password.
 - `request_console` answers `wss_url` and `password` at once, with no action to wait for.
 - cloud-init user data that names the root user and its `ssh_authorized_keys` is applied on the system images, next to the root
   password Hetzner Cloud generates.

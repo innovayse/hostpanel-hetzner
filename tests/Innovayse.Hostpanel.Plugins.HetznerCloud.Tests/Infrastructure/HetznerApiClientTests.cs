@@ -20,7 +20,7 @@ public sealed class HetznerApiClientTests
     private RecordingLogger<HetznerApiClientTests> Log { get; } = new();
 
     /// <summary>Gets the clock, which counts the pauses.</summary>
-    private ManualTimeProvider Clock { get; } = new(ProviderHarness.Now);
+    private TestClock Clock { get; } = new(ProviderHarness.Now);
 
     /// <summary>Builds the client on the fake platform.</summary>
     /// <param name="token">The token to sign with.</param>
@@ -363,5 +363,182 @@ public sealed class HetznerApiClientTests
 
         Assert.Equal(HetznerFailure.AccessDenied, result.Failure);
         Assert.All(Log.Lines, line => Assert.DoesNotContain("ECHOED-MESSAGE-TEXT", line, StringComparison.Ordinal));
+    }
+
+    /// <summary>The plain JSON defaults hold: a number in a string is not read as a number.</summary>
+    [Fact]
+    public async Task GetServer_NumberInAString_IsNotRead()
+    {
+        Cloud.Override = _ => FakeHetznerCloud.Json(
+            HttpStatusCode.OK,
+            new { server = new { id = "1042", name = "web-0142", server_type = new { name = "cx22" } } });
+
+        var thrown = await Assert.ThrowsAsync<HetznerApiException>(
+            () => Client().GetServerAsync(1042, CancellationToken.None));
+
+        Assert.Equal(HetznerApiProblem.InvalidAnswer, thrown.Problem);
+    }
+
+    /// <summary>The plain JSON defaults hold: a member written in another letter case is not read.</summary>
+    /// <param name="body">A valid server answer in which one name is cased differently.</param>
+    [Theory]
+    [InlineData("{\"Server\":{\"id\":1042,\"name\":\"web-0142\",\"server_type\":{\"name\":\"cx22\"}}}")]
+    [InlineData("{\"server\":{\"ID\":1042,\"name\":\"web-0142\",\"server_type\":{\"name\":\"cx22\"}}}")]
+    [InlineData("{\"server\":{\"id\":1042,\"Name\":\"web-0142\",\"server_type\":{\"name\":\"cx22\"}}}")]
+    [InlineData("{\"server\":{\"id\":1042,\"name\":\"web-0142\",\"server_type\":{\"NAME\":\"cx22\"}}}")]
+    public async Task GetServer_DifferentlyCasedName_IsNotRead(string body)
+    {
+        Cloud.Override = _ => new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent(body) };
+
+        var thrown = await Assert.ThrowsAsync<HetznerApiException>(
+            () => Client().GetServerAsync(1042, CancellationToken.None));
+
+        Assert.Equal(HetznerApiProblem.InvalidAnswer, thrown.Problem);
+    }
+
+    /// <summary>The same valid answer, written with the platform's names and numbers, is read.</summary>
+    [Fact]
+    public async Task GetServer_ExactNames_IsRead()
+    {
+        Cloud.Override = _ => FakeHetznerCloud.Json(
+            HttpStatusCode.OK,
+            new { server = new { id = 1042, name = "web-0142", server_type = new { name = "cx22" } } });
+
+        var result = await Client().GetServerAsync(1042, CancellationToken.None);
+
+        Assert.Equal("web-0142", result.Value.Name);
+    }
+
+    /// <summary>
+    /// An answer that finally came from another host, scheme or port is thrown, whatever it says, so a redirect can
+    /// never make the plugin act on a stranger's not found.
+    /// </summary>
+    /// <param name="address">The address the answer finally came from.</param>
+    [Theory]
+    [InlineData("https://other.example.test/v1/servers/1")]
+    [InlineData("http://api.hetzner.cloud/v1/servers/1")]
+    [InlineData("https://api.hetzner.cloud:8443/v1/servers/1")]
+    public async Task GetServer_AnswerFromAnotherAddress_Throws(string address)
+    {
+        Cloud.Override = _ =>
+        {
+            var answer = FakeHetznerCloud.Error(HttpStatusCode.NotFound, HetznerErrors.NotFoundCode);
+            answer.RequestMessage = new HttpRequestMessage(HttpMethod.Get, address);
+            return answer;
+        };
+
+        var thrown = await Assert.ThrowsAsync<HetznerApiException>(
+            () => Client().GetServerAsync(1, CancellationToken.None));
+
+        Assert.Equal(HetznerApiProblem.ForeignAddress, thrown.Problem);
+        Assert.DoesNotContain("other.example.test", thrown.Message, StringComparison.Ordinal);
+    }
+
+    /// <summary>An answer that names no request address is not trusted either.</summary>
+    [Fact]
+    public async Task GetServer_AnswerWithoutARequestAddress_Throws()
+    {
+        Cloud.Override = _ =>
+        {
+            var answer = FakeHetznerCloud.Json(HttpStatusCode.OK, new { });
+            answer.RequestMessage = new HttpRequestMessage();
+            return answer;
+        };
+
+        var thrown = await Assert.ThrowsAsync<HetznerApiException>(
+            () => Client().GetServerAsync(1, CancellationToken.None));
+
+        Assert.Equal(HetznerApiProblem.ForeignAddress, thrown.Problem);
+    }
+
+    /// <summary>A rate limit and a fault of the platform are thrown with their own kind.</summary>
+    /// <param name="status">The HTTP status.</param>
+    /// <param name="code">
+    /// The error code, or <see langword="null"/> for a body that is not the platform's error.
+    /// </param>
+    /// <param name="expected">The kind of problem.</param>
+    [Theory]
+    [InlineData(HttpStatusCode.TooManyRequests, "rate_limit_exceeded", HetznerApiProblem.RateLimited)]
+    [InlineData(HttpStatusCode.InternalServerError, "server_error", HetznerApiProblem.ServerError)]
+    [InlineData(HttpStatusCode.BadGateway, null, HetznerApiProblem.ServerError)]
+    [InlineData(HttpStatusCode.ServiceUnavailable, "unavailable", HetznerApiProblem.ServerError)]
+    [InlineData(HttpStatusCode.Locked, "locked", HetznerApiProblem.Locked)]
+    [InlineData(HttpStatusCode.BadRequest, "invalid_input", HetznerApiProblem.Unexpected)]
+    public async Task GetServer_TransientAnswer_ThrowsWithItsKind(
+        HttpStatusCode status,
+        string? code,
+        HetznerApiProblem expected)
+    {
+        Cloud.Override = _ => code is null
+            ? new HttpResponseMessage(status) { Content = new StringContent("<html>bad gateway</html>") }
+            : FakeHetznerCloud.Error(status, code);
+
+        var thrown = await Assert.ThrowsAsync<HetznerApiException>(
+            () => Client().GetServerAsync(1, CancellationToken.None));
+
+        Assert.Equal(expected, thrown.Problem);
+    }
+
+    /// <summary>An answer that is not JSON, and an action that fails or never ends, have kinds of their own.</summary>
+    [Fact]
+    public async Task Failures_OfTheAnswerAndOfTheAction_HaveTheirOwnKind()
+    {
+        var server = Cloud.AddServer("web-0142");
+        Cloud.Override = _ => new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent("<html/>") };
+        var invalid = await Assert.ThrowsAsync<HetznerApiException>(
+            () => Client().GetServerAsync(server.Id, CancellationToken.None));
+        Cloud.Override = null;
+
+        Cloud.ActionError = "action_failed";
+        var failed = await Assert.ThrowsAsync<HetznerApiException>(
+            () => Client().PowerOffAsync(server.Id, CancellationToken.None));
+        Cloud.ActionError = null;
+
+        Cloud.ActionPolls = int.MaxValue;
+        var timedOut = await Assert.ThrowsAsync<HetznerApiException>(
+            () => Client().PowerOffAsync(server.Id, CancellationToken.None));
+
+        Assert.Equal(HetznerApiProblem.InvalidAnswer, invalid.Problem);
+        Assert.Equal(HetznerApiProblem.ActionFailed, failed.Problem);
+        Assert.Equal(HetznerApiProblem.ActionTimedOut, timedOut.Problem);
+    }
+
+    /// <summary>
+    /// The plugin pauses two seconds before it reads a running action again: the read does not happen a moment before
+    /// the interval has passed on the clock, and happens once it has.
+    /// </summary>
+    [Fact]
+    public async Task PowerOff_RunningAction_IsReadAgainOnlyAfterTheInterval()
+    {
+        var server = Cloud.AddServer("web-0142");
+        Clock.AdvanceAtOnce = false;
+
+        var call = Client().PowerOffAsync(server.Id, CancellationToken.None);
+        while (Clock.Pauses == 0)
+        {
+            await Task.Yield();
+        }
+
+        Clock.Advance(TimeSpan.FromSeconds(2) - TimeSpan.FromMilliseconds(1));
+        await Task.Yield();
+        Assert.False(call.IsCompleted);
+        Assert.Equal(0, ActionReads());
+
+        Clock.Advance(TimeSpan.FromMilliseconds(1));
+        var result = await call;
+
+        Assert.Null(result.Failure);
+        Assert.Equal(1, ActionReads());
+        Assert.Equal(1, Clock.Pauses);
+        Assert.Equal(TimeSpan.FromSeconds(2), Clock.GetUtcNow() - ProviderHarness.Now);
+    }
+
+    /// <summary>Counts the reads of an action the fake has served.</summary>
+    /// <returns>How many reads.</returns>
+    private int ActionReads()
+    {
+        return Cloud.Requests.Count(
+            request => request.Method == HttpMethod.Get
+                && request.Path.StartsWith("/v1/actions/", StringComparison.Ordinal));
     }
 }

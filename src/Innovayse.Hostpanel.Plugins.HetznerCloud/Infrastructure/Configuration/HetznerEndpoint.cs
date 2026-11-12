@@ -67,8 +67,30 @@ public sealed class HetznerEndpoint
     /// <returns><see langword="true"/> when requests to the server would reach the API and nothing else.</returns>
     private static bool IsApiServer(PanelServerConnection server)
     {
-        var isApiHost = string.Equals(server.Hostname, ApiHost, StringComparison.OrdinalIgnoreCase);
-        return isApiHost && (server.Port is null || server.Port == ApiAddress.Port);
+        return IsApiHost(server.Hostname) && (server.Port is null || server.Port == ApiAddress.Port);
+    }
+
+    /// <summary>Tells whether a host name is the API's, in any letter case.</summary>
+    /// <param name="hostname">The host name, or <see langword="null"/> when none is given.</param>
+    /// <returns><see langword="true"/> when the host name is <see cref="ApiHost"/>.</returns>
+    private static bool IsApiHost(string? hostname)
+    {
+        return string.Equals(hostname, ApiHost, StringComparison.OrdinalIgnoreCase);
+    }
+
+    /// <summary>
+    /// Tells whether an address is the API's: HTTPS, the host <see cref="ApiHost"/> and the standard port. The sender
+    /// checks the address an answer finally came from with it, so a redirect can never make the plugin act on what
+    /// another host said, and an unknown address is never the API's.
+    /// </summary>
+    /// <param name="address">The address, or <see langword="null"/> when the answer names none.</param>
+    /// <returns><see langword="true"/> when the address is on the API.</returns>
+    public static bool IsApiAddress([NotNullWhen(true)] Uri? address)
+    {
+        return address is { IsAbsoluteUri: true }
+            && address.Scheme == Uri.UriSchemeHttps
+            && IsApiHost(address.Host)
+            && address.Port == ApiAddress.Port;
     }
 
     /// <summary>Builds the address of a call.</summary>

@@ -1,5 +1,6 @@
 using Hostpanel.Sdk.Plugins.VirtualServers;
 using Innovayse.Hostpanel.Plugins.HetznerCloud.Domain;
+using Innovayse.Hostpanel.Plugins.HetznerCloud.Domain.Enums;
 using Innovayse.Hostpanel.Plugins.HetznerCloud.Domain.Exceptions;
 using Innovayse.Hostpanel.Plugins.HetznerCloud.Infrastructure.Dtos;
 
@@ -25,12 +26,12 @@ internal static class HetznerWireMapper
         var serverType = wire?.ServerType;
         if (wire is null || wire.Id <= 0 || string.IsNullOrEmpty(wire.Name))
         {
-            throw new HetznerApiException(MissingServer);
+            throw new HetznerApiException(HetznerApiProblem.InvalidAnswer, MissingServer);
         }
 
         if (serverType is null || string.IsNullOrEmpty(serverType.Name))
         {
-            throw new HetznerApiException(MissingServer);
+            throw new HetznerApiException(HetznerApiProblem.InvalidAnswer, MissingServer);
         }
 
         IReadOnlyDictionary<string, string> labels = wire.Labels ?? new Dictionary<string, string>();
@@ -89,7 +90,9 @@ internal static class HetznerWireMapper
     public static HetznerConsole ToConsole(HetznerCommandReplyWire wire)
     {
         return HetznerConsole.From(wire.WebSocketAddress, wire.Password)
-            ?? throw new HetznerApiException("the answer holds no usable console address");
+            ?? throw new HetznerApiException(
+                HetznerApiProblem.InvalidAnswer,
+                "the answer holds no usable console address");
     }
 
     /// <summary>Maps a page of servers.</summary>

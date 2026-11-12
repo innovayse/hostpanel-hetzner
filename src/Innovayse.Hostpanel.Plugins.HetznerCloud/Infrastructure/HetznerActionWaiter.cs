@@ -53,13 +53,16 @@ internal sealed class HetznerActionWaiter
                     // either left behind is unknown, so both are thrown.
                     var code = HetznerErrors.SafeCode(current.Error?.Code);
                     var problem = code is null ? "the action failed" : $"the action failed ({code})";
-                    throw new HetznerApiException(HetznerOperations.GetAction, problem);
+                    throw new HetznerApiException(HetznerApiProblem.ActionFailed, HetznerOperations.GetAction, problem);
                 }
             }
 
             if (attempt >= HetznerPolling.MaxAttempts)
             {
-                throw new HetznerApiException(HetznerOperations.GetAction, "the action did not finish in time");
+                throw new HetznerApiException(
+                    HetznerApiProblem.ActionTimedOut,
+                    HetznerOperations.GetAction,
+                    "the action did not finish in time");
             }
 
             await Task.Delay(HetznerPolling.Interval, _time, ct);
@@ -68,11 +71,17 @@ internal sealed class HetznerActionWaiter
                 ct);
             if (reply.Failure is not null)
             {
-                throw new HetznerApiException(HetznerOperations.GetAction, "the action could not be read");
+                throw new HetznerApiException(
+                    HetznerApiProblem.Unexpected,
+                    HetznerOperations.GetAction,
+                    "the action could not be read");
             }
 
             current = reply.Value.Action
-                ?? throw new HetznerApiException(HetznerOperations.GetAction, "the answer holds no action");
+                ?? throw new HetznerApiException(
+                    HetznerApiProblem.InvalidAnswer,
+                    HetznerOperations.GetAction,
+                    "the answer holds no action");
         }
     }
 }

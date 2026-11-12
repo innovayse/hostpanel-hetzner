@@ -34,7 +34,7 @@ internal sealed class ProviderHarness
         Cloud = new FakeHetznerCloud();
         Transport = new FakePanelTransport(Cloud);
         Log = new RecordingLogger<HetznerCloudProvisioningProvider>();
-        Clock = new ManualTimeProvider(Now);
+        Clock = new TestClock(Now);
         Provider = new HetznerCloudProvisioningProvider(new ConfigurationBuilder().Build(), Log, Transport, Clock);
     }
 
@@ -48,7 +48,7 @@ internal sealed class ProviderHarness
     public RecordingLogger<HetznerCloudProvisioningProvider> Log { get; }
 
     /// <summary>Gets the clock, which counts the pauses.</summary>
-    public ManualTimeProvider Clock { get; }
+    public TestClock Clock { get; }
 
     /// <summary>Gets the provider under test.</summary>
     public HetznerCloudProvisioningProvider Provider { get; }

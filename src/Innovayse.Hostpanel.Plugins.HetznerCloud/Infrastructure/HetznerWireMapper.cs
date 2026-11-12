@@ -1,0 +1,127 @@
+using Hostpanel.Sdk.Plugins.VirtualServers;
+using Innovayse.Hostpanel.Plugins.HetznerCloud.Domain;
+using Innovayse.Hostpanel.Plugins.HetznerCloud.Domain.Enums;
+using Innovayse.Hostpanel.Plugins.HetznerCloud.Domain.Exceptions;
+using Innovayse.Hostpanel.Plugins.HetznerCloud.Infrastructure.Dtos;
+
+namespace Innovayse.Hostpanel.Plugins.HetznerCloud.Infrastructure;
+
+/// <summary>
+/// The one place the platform's JSON shapes become Domain types. A member the plugin cannot do without (a server's id,
+/// name or server type) that is missing means the answer is not the platform's, and is thrown instead of guessed.
+/// </summary>
+internal static class HetznerWireMapper
+{
+    /// <summary>The problem reported for a server the plugin cannot identify.</summary>
+    private const string MissingServer = "the answer holds a server without an id, a name or a server type";
+
+    /// <summary>Maps a server.</summary>
+    /// <param name="wire">
+    /// The server as the platform described it, or <see langword="null"/> when the answer held none.
+    /// </param>
+    /// <returns>The server.</returns>
+    /// <exception cref="HetznerApiException">The server, its id, its name or its server type is missing.</exception>
+    public static HetznerServer ToServer(HetznerServerWire? wire)
+    {
+        var serverType = wire?.ServerType;
+        if (wire is null || wire.Id <= 0 || string.IsNullOrEmpty(wire.Name))
+        {
+            throw new HetznerApiException(HetznerApiProblem.InvalidAnswer, MissingServer);
+        }
+
+        if (serverType is null || string.IsNullOrEmpty(serverType.Name))
+        {
+            throw new HetznerApiException(HetznerApiProblem.InvalidAnswer, MissingServer);
+        }
+
+        IReadOnlyDictionary<string, string> labels = wire.Labels ?? new Dictionary<string, string>();
+        return new HetznerServer(
+            wire.Id,
+            wire.Name,
+            HetznerServerStatuses.Parse(wire.Status),
+            serverType.Name,
+            labels,
+            wire.PublicNet?.Ipv4?.Ip,
+            HetznerAddresses.Ipv6From(wire.PublicNet?.Ipv6?.Ip),
+            HetznerSizes.ToBytes(serverType.Memory),
+            HetznerSizes.ToBytes(wire.PrimaryDiskSize ?? serverType.Disk),
+            wire.OutgoingTraffic,
+            wire.IncludedTraffic);
+    }
+
+    /// <summary>Maps a server type to a plan.</summary>
+    /// <param name="wire">The server type.</param>
+    /// <returns>
+    /// The plan, or <see langword="null"/> for a server type without a name or one the platform is withdrawing.
+    /// </returns>
+    public static VirtualServerPlan? ToPlan(HetznerServerTypeWire wire)
+    {
+        if (string.IsNullOrEmpty(wire.Name) || wire.IsDeprecated)
+        {
+            return null;
+        }
+
+        var memory = HetznerSizes.ToBytes(wire.Memory);
+        var disk = HetznerSizes.ToBytes(wire.Disk);
+        return new VirtualServerPlan(wire.Name, wire.Cores, memory, disk);
+    }
+
+    /// <summary>
+    /// Maps a system image. Its name is its id: the name is what a create and a rebuild take, and it stays valid when
+    /// the platform replaces the image by a newer build.
+    /// </summary>
+    /// <param name="wire">The image.</param>
+    /// <returns>The image, or <see langword="null"/> for an image without a name or one that is deprecated.</returns>
+    public static VirtualServerImage? ToImage(HetznerImageWire wire)
+    {
+        if (string.IsNullOrEmpty(wire.Name) || wire.Deprecated is not null)
+        {
+            return null;
+        }
+
+        var display = string.IsNullOrWhiteSpace(wire.Description) ? wire.Name : wire.Description;
+        return new VirtualServerImage(wire.Name, display);
+    }
+
+    /// <summary>Maps the answer of a console request.</summary>
+    /// <param name="wire">The answer.</param>
+    /// <returns>The console.</returns>
+    /// <exception cref="HetznerApiException">The answer holds no usable console address or password.</exception>
+    public static HetznerConsole ToConsole(HetznerCommandReplyWire wire)
+    {
+        return HetznerConsole.From(wire.WebSocketAddress, wire.Password)
+            ?? throw new HetznerApiException(
+                HetznerApiProblem.InvalidAnswer,
+                "the answer holds no usable console address");
+    }
+
+    /// <summary>Maps a page of servers.</summary>
+    /// <param name="wire">The answer.</param>
+    /// <returns>The page.</returns>
+    public static HetznerPage<HetznerServer> ToServerPage(HetznerServersWire wire)
+    {
+        var servers = (wire.Servers ?? []).Select(ToServer).ToList();
+        var pagination = wire.Meta?.Pagination;
+        return new HetznerPage<HetznerServer>(servers, pagination?.NextPage, pagination?.TotalEntries);
+    }
+
+    /// <summary>Maps a page of server types to plans, leaving out the ones that cannot be ordered.</summary>
+    /// <param name="wire">The answer.</param>
+    /// <returns>The page.</returns>
+    public static HetznerPage<VirtualServerPlan> ToPlanPage(HetznerServerTypesWire wire)
+    {
+        var plans = (wire.ServerTypes ?? []).Select(ToPlan).OfType<VirtualServerPlan>().ToList();
+        var pagination = wire.Meta?.Pagination;
+        return new HetznerPage<VirtualServerPlan>(plans, pagination?.NextPage, pagination?.TotalEntries);
+    }
+
+    /// <summary>Maps a page of images, leaving out the ones that cannot be installed.</summary>
+    /// <param name="wire">The answer.</param>
+    /// <returns>The page.</returns>
+    public static HetznerPage<VirtualServerImage> ToImagePage(HetznerImagesWire wire)
+    {
+        var images = (wire.Images ?? []).Select(ToImage).OfType<VirtualServerImage>().ToList();
+        var pagination = wire.Meta?.Pagination;
+        return new HetznerPage<VirtualServerImage>(images, pagination?.NextPage, pagination?.TotalEntries);
+    }
+}

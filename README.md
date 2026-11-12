@@ -21,13 +21,13 @@ an image is a Hetzner system image, identified by its name (for example `ubuntu-
 
 | Host operation | Hetzner Cloud call | Notes |
 |---|---|---|
-| Create | `GET /servers?name=`, `POST /servers` | Keyed on the server name. The plugin labels the server `hostpanel-service=<service id>`. A server that holds the name with the same label is the earlier attempt: `AlreadyApplied` with its reference. A server of another service, or without the label, makes the name `NameInvalid`. The plan and the image are looked up first (`PackageUnknown`, `ImageUnknown`). The call waits for the create action and the start that follows it. An SSH key is authorized for root through cloud-init user data. |
+| Create | `GET /servers?name=`, `POST /servers` | Keyed on the server name. The plugin labels the server `hostpanel-service=<service id>`. A server that holds the name with the same label is the earlier attempt: `AlreadyApplied` with its reference once it is running or off; while it is still being created the call throws so the host retries. A server of another service, or without the label, makes the name `NameInvalid`. The plan and the image are looked up first (`PackageUnknown`, `ImageUnknown`). The call waits for the create action and the start that follows it. An SSH key is authorized for root through cloud-init user data. |
 | Start, stop | `poweron`, `poweroff` | The state is read first; a server already in the wanted state is `AlreadyApplied`. Stop is a hard power off. A server that is changing state makes the call throw so the host retries. |
 | Reboot | `reboot` | A soft reboot. A stopped server is refused (`Other`). |
 | Suspend, unsuspend | `PUT /servers/{id}` labels, `poweroff` | Hetzner Cloud has no suspension. Suspend writes the label `hostpanel-suspended=true` first, then powers the server off. Start, reboot, plan change, rebuild, password reset and console are refused with `AccessDenied` while the label is set. Unsuspend removes the label and does not start the server. All other labels are kept. |
 | Terminate | `DELETE /servers/{id}` | Really deletes the server, because Hetzner Cloud bills it by the hour until it is deleted, and waits for the action. Only the platform's own `404 not_found` answer counts as already gone (`AlreadyApplied`). Delete protection is a refusal. |
 | Rebuild | `rebuild` | Erases the disk. Answers the generated root password. |
-| Change plan | `poweroff`, `change_type`, `poweron` | The disk is upgraded to the new plan (`upgrade_disk`), which cannot be undone, so a plan with a smaller disk than the server has is refused. The server ends running. |
+| Change plan | `PUT /servers/{id}` labels, `poweroff`, `change_type`, `poweron` | The disk is upgraded to the new plan (`upgrade_disk`), which cannot be undone, so a plan with a smaller disk than the server has is refused. A resume marker label is written before the power off and removed at the end, so a retry finishes an interrupted change. The server ends in the state it was in: running stays running, off stays off. |
 | Reset root password | `reset_password` | Hetzner Cloud cannot set a chosen password, so the plugin answers the generated one. Needs a running server. |
 | Console | `request_console` | The address is the WebSocket address with the one time VNC password in its fragment. |
 | Usage | `GET /servers/{id}` | Power state, memory and disk of the plan, outgoing traffic and the traffic the plan includes, in bytes. No processor or in use figures. |
@@ -40,16 +40,18 @@ All calls go through the host's `IPanelTransport`; the plugin never creates its 
 ### Fail closed
 
 A refusal is decided from the HTTP status and the error `code` only, never from the message text, which can echo what the caller
-sent. Only these answers are outcomes: `404 not_found`, `401 unauthorized`, `403 forbidden`, a 4xx `resource_limit_exceeded`,
-`uniqueness_error` and `protected`. Everything else (429, 5xx, `locked`, `invalid_input`, an unknown code, an answer that is not
-the platform's JSON, an action that fails or is still running after about ninety seconds) is thrown, so the host retries. The token
-is only ever sent in the authorization header over HTTPS; a server record saved without SSL is treated as not configured. The
-token, root passwords and console addresses never appear in a log line, an exception message or a printed result.
+sent. Only these answers are outcomes: `404 not_found`, `401 unauthorized`, `403 forbidden`, `403 resource_limit_exceeded`,
+`403 protected` and `409` or `422 uniqueness_error`. Everything else (429, 5xx, `locked`, `invalid_input`, an unknown code, a
+status that does not go with its code, an answer that is not the platform's JSON or is larger than 4 MiB, an action that fails
+or is still running after ninety seconds of pauses) is thrown, so the host retries. The token is only ever sent in the
+authorization header over HTTPS to `api.hetzner.cloud` on port 443; a server record saved without SSL, or with another host name
+or port, is treated as not configured and nothing is sent. The token, root passwords and console addresses never appear in a
+log line, an exception message or a printed result.
 
 ## Credentials
 
-The host server record supplies the **host name** `api.hetzner.cloud`, SSL on, the port empty (443), and the **API token**: a
-Hetzner Cloud project token with read and write permission. One server record is one project.
+The host server record supplies the **host name** `api.hetzner.cloud` (no other host is accepted), SSL on, the port empty or 443,
+and the **API token**: a Hetzner Cloud project token with read and write permission. One server record is one project.
 
 ## Settings
 
@@ -59,8 +61,13 @@ None. Everything the plugin needs arrives with the server record. The location o
 
 - The root password a client asked for is never sent: Hetzner Cloud generates it and returns it once. If the answer of a create
   is lost and the host retries, the retry answers `AlreadyApplied` without a password; the host then resets the root password.
-- A plan change that is interrupted after the power off leaves the server stopped; the retry answers `AlreadyApplied` and the
-  host starts the server.
+- A plan change writes the label `hostpanel-plan-change` before it powers the server off, recording whether the server was
+  running (`was-running`) or off (`was-off`), and removes it after the server is back as it was. A change that is interrupted
+  leaves the label; its retry finishes the job: it moves the server if it is not yet on the new plan, powers it on when it was
+  running and removes the label. A server that was off before the change stays off.
+  If the platform cleanly refuses the move after the power off (for example a protected server), the plugin powers the server
+  on again when the label says it was running, removes the label and answers the refusal, so a refusal never leaves a server
+  off.
 - Labels are replaced as a whole by Hetzner Cloud, so a label written by someone else between the read and the write can be lost.
 - A listing that runs while servers are deleted can miss a server, because the pages are numbered.
 
@@ -73,11 +80,13 @@ before the first release:
 - `POST /servers` accepts the image and server type by name, with the image resolved for the architecture of the server type.
 - `POST /servers` answers `next_actions` with the start action, and an action's `status` is `running`, `success` or `error`.
 - The error codes of the cases above, with these statuses: `not_found` 404, `unauthorized` 401, `forbidden` 403,
-  `resource_limit_exceeded`, `uniqueness_error` and `protected` as 4xx.
+  `resource_limit_exceeded` and `protected` 403, `uniqueness_error` 409 or 422.
 - A server type with a `deprecation` member and an image with a `deprecated` date are the ones to leave out.
 - Memory and disk are in gigabytes of 1024 * 1024 * 1024 bytes.
 - The IPv6 address of a server is the first address (`::1`) of the /64 network the API reports.
 - `change_type` with `upgrade_disk` needs a powered off server; `reset_password` needs a running server with the guest agent.
+- A `rebuild` is not idempotent when its answer is lost: the plugin cannot tell that it already ran, so the host's retry
+  wipes the disk again and the platform issues a new root password.
 - `request_console` answers `wss_url` and `password` at once, with no action to wait for.
 - cloud-init user data that names the root user and its `ssh_authorized_keys` is applied on the system images, next to the root
   password Hetzner Cloud generates.
@@ -85,10 +94,10 @@ before the first release:
 
 ## Gaps in the host
 
-The plugin is built to the SDK 3.6.0 virtual server contract, which is not on nuget.org yet. As of the Hostpanel checkout this was
-written against, the host cannot yet run it: the capability `virtualServer` is not known to the activator, no `IPanelTransport`
-is registered, the server module ids are not mapped to plugin ids, and the console page of the host must split the fragment
-of the console address into the WebSocket address and the VNC password.
+The plugin is built to the SDK 3.6.0 virtual server contract, which is published on nuget.org. What is still missing is in the
+host: on its `develop` branch the capability `virtualServer` is not known to the plugin activator, no `IPanelTransport` is
+registered, the server module ids are not mapped to plugin ids, and the console page does not yet split the fragment of the
+console address into the WebSocket address and the VNC password.
 
 ## Development
 

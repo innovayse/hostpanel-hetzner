@@ -1,0 +1,29 @@
+{
+  "manifestVersion": 2,
+  "id": "hetzner-cloud",
+  "name": "Hetzner Cloud",
+  "version": "1.0.0",
+  "author": "Innovayse",
+  "description": "Virtual servers on Hetzner Cloud: create, start, stop, reboot, suspend, unsuspend, terminate, rebuild, change plan, reset the root password, console, usage, plan and image lists and server listing.",
+  "type": "Provisioning",
+  "category": "Hosting / Provisioning",
+  "color": "#d50c2d",
+  "tags": ["hosting", "provisioning", "virtual-server", "cloud", "hetzner"],
+  "icon": "assets/icon.svg",
+  "entryPoint": "Innovayse.Hostpanel.Plugins.HetznerCloud.Application.HetznerCloudProvisioningProvider",
+  "sdkVersion": "1.0",
+  "license": "Proprietary",
+  "minHostVersion": "0.4.0",
+  "permissions": [],
+  "documentationUrl": "https://github.com/innovayse/hostpanel-hetzner#readme",
+  "supportUrl": "https://github.com/innovayse/hostpanel-hetzner/issues",
+  "showInIntegrations": true,
+  "integrationsCategory": "Provisioning",
+  "capabilities": [
+    "virtualServer",
+    "virtualServerList"
+  ],
+  "serverModules": [
+    "hetzner-cloud"
+  ]
+}

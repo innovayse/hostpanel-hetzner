@@ -222,7 +222,7 @@ internal sealed class HetznerReadOperations
     /// </returns>
     private static bool CannotBeReached(Exception exception, CancellationToken ct)
     {
-        var unreachable = exception is HttpRequestException or HetznerApiException or OperationCanceledException;
+        var unreachable = exception is HetznerApiException or OperationCanceledException;
         return unreachable && !ct.IsCancellationRequested;
     }
 }

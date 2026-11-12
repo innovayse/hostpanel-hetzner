@@ -420,6 +420,8 @@ internal sealed class HetznerLifecycleOperations
 
         var unmarked = HetznerLabels.WithPlanChange(server.Labels, HetznerPlanChangeMark.None);
         var cleared = await api.SetLabelsAsync(server.Id, unmarked, ct);
+        // ActionFor(refusal) is evaluated after the label write, but it only maps the refusal to a result and does no
+        // call, so the write is not affected; a failed write still wins over the refusal.
         return HetznerServerAccess.ActionFor(cleared, HetznerServerAccess.ActionFor(refusal));
     }
 

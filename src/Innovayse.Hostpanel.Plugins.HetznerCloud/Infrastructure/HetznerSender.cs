@@ -15,8 +15,9 @@ namespace Innovayse.Hostpanel.Plugins.HetznerCloud.Infrastructure;
 /// Sends one call on the client the host's transport provides and reads its answer. A success is the JSON the caller
 /// asked for. An error answer is decided from its HTTP status and its short code alone
 /// (<see cref="HetznerErrors.Classify"/>): a clear, final refusal comes back as a failure, everything else (a rate
-/// limit, a locked server, a server error, a body that is not the platform's JSON) is thrown. It logs the label of the
-/// call and the HTTP status, and nothing the platform said.
+/// limit, a locked server, a server error, a body that is not the platform's JSON, a platform that cannot be reached
+/// or does not answer in time) is thrown, with no inner exception because the message of a transport fault names the
+/// host. It logs the label of the call and the HTTP status or the type of the fault, and nothing the platform said.
 /// </summary>
 internal sealed class HetznerSender
 {
@@ -71,20 +72,51 @@ internal sealed class HetznerSender
             message.Content = JsonContent.Create(body, body.GetType(), null, Json);
         }
 
-        // Headers only: the client would otherwise buffer the whole body, with no limit, before the plugin sees it.
-        using var response = await _http.SendAsync(message, HttpCompletionOption.ResponseHeadersRead, ct);
-        // The client follows redirects, so the answer can come from another host: it is trusted only from the API.
-        if (!HetznerEndpoint.IsApiAddress(response.RequestMessage?.RequestUri))
+        int status;
+        string text;
+        try
         {
-            throw new HetznerApiException(
-                HetznerApiProblem.ForeignAddress,
+            // Headers only: the client would otherwise buffer the whole body, with no limit, before the plugin sees it.
+            using var response = await _http.SendAsync(message, HttpCompletionOption.ResponseHeadersRead, ct);
+            // The client follows redirects, so the answer can come from another host: it is trusted only from the API.
+            if (!HetznerEndpoint.IsApiAddress(response.RequestMessage?.RequestUri))
+            {
+                throw new HetznerApiException(
+                    HetznerApiProblem.ForeignAddress,
+                    call.Operation,
+                    (int)response.StatusCode,
+                    "the answer did not come from the API");
+            }
+
+            status = (int)response.StatusCode;
+            text = await ReadBodyAsync(call, response, ct);
+        }
+        catch (OperationCanceledException exception) when (!ct.IsCancellationRequested)
+        {
+            // The caller did not cancel, so the client's own timeout fired: the outcome is unknown, not cancelled.
+            _logger.LogWarning(
+                "Hetzner Cloud {Operation} timed out ({Reason}).",
                 call.Operation,
-                (int)response.StatusCode,
-                "the answer did not come from the API");
+                exception.GetType().Name);
+            throw new HetznerApiException(
+                HetznerApiProblem.TimedOut,
+                call.Operation,
+                "the platform did not answer in time");
+        }
+        catch (Exception exception) when (exception is HttpRequestException or IOException)
+        {
+            // The message and the inner exceptions of a transport fault name the host and the port, so none is kept
+            // and only the type of the fault is logged.
+            _logger.LogWarning(
+                "Hetzner Cloud {Operation} could not reach the platform ({Reason}).",
+                call.Operation,
+                exception.GetType().Name);
+            throw new HetznerApiException(
+                HetznerApiProblem.Unreachable,
+                call.Operation,
+                "the platform could not be reached");
         }
 
-        var status = (int)response.StatusCode;
-        var text = await ReadBodyAsync(call, response, ct);
         if (response.IsSuccessStatusCode)
         {
             return HetznerResult<TWire>.Accept(Read<TWire>(call, status, text));

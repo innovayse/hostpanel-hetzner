@@ -41,4 +41,10 @@ public enum HetznerApiProblem
     /// The server is being created, started, stopped, moved, rebuilt or deleted, or its state is unknown.
     /// </summary>
     ServerBusy = 9,
+
+    /// <summary>The platform could not be reached: the connection failed or broke while the answer was read.</summary>
+    Unreachable = 10,
+
+    /// <summary>The platform did not answer within the time the host's client allows.</summary>
+    TimedOut = 11,
 }

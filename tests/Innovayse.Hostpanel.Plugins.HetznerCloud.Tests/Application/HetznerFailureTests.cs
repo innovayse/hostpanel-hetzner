@@ -4,6 +4,7 @@ using Hostpanel.Sdk.Plugins.Provisioning;
 using Hostpanel.Sdk.Plugins.Results;
 using Hostpanel.Sdk.Plugins.VirtualServers;
 using Innovayse.Hostpanel.Plugins.HetznerCloud.Application;
+using Innovayse.Hostpanel.Plugins.HetznerCloud.Domain.Enums;
 using Innovayse.Hostpanel.Plugins.HetznerCloud.Domain.Exceptions;
 using Innovayse.Hostpanel.Plugins.HetznerCloud.Tests.Support;
 using Microsoft.Extensions.Configuration;
@@ -219,14 +220,24 @@ public sealed class HetznerFailureTests
             Harness.Clock);
         var context = new PanelAccountContext(ProviderHarness.Server(), ProviderHarness.Service("1042"));
 
-        await Assert.ThrowsAsync<HttpRequestException>(
+        var start = await Assert.ThrowsAsync<HetznerApiException>(
             () => provider.StartServerAsync(context, CancellationToken.None));
-        await Assert.ThrowsAsync<HttpRequestException>(
+        var terminate = await Assert.ThrowsAsync<HetznerApiException>(
             () => provider.TerminateServerAsync(
                 new PanelTerminateContext(context.Server, context.Service, "cancelled"),
                 CancellationToken.None));
-        await Assert.ThrowsAsync<HttpRequestException>(
+        var create = await Assert.ThrowsAsync<HetznerApiException>(
             () => provider.CreateServerAsync(ProviderHarness.Create(), CancellationToken.None));
+
+        foreach (var thrown in new[] { start, terminate, create })
+        {
+            Assert.Equal(HetznerApiProblem.Unreachable, thrown.Problem);
+            Assert.Null(thrown.InnerException);
+            Assert.DoesNotContain("api.hetzner.cloud", thrown.Message, StringComparison.Ordinal);
+            Assert.DoesNotContain("api.hetzner.cloud", thrown.ToString(), StringComparison.Ordinal);
+        }
+
+        Assert.DoesNotContain(Harness.Log.Lines, line => line.Contains("api.hetzner.cloud", StringComparison.Ordinal));
     }
 
     /// <summary>After operations that succeed, are refused and fail, the log holds none of the secrets.</summary>

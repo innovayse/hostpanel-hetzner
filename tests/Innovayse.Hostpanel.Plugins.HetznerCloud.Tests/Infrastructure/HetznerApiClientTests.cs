@@ -208,6 +208,45 @@ public sealed class HetznerApiClientTests
         Assert.Contains("too large", thrown.Message, StringComparison.Ordinal);
     }
 
+    /// <summary>
+    /// A connection that breaks in the middle of an answer is thrown as an unreachable platform, with no inner
+    /// exception and no transport text in the message or the log.
+    /// </summary>
+    [Fact]
+    public async Task GetServer_BodyBreaksMidRead_ThrowsUnreachableWithoutTransportText()
+    {
+        var broken = new StreamContent(new FailingStream());
+        Cloud.Override = _ => new HttpResponseMessage(HttpStatusCode.OK) { Content = broken };
+
+        var thrown = await Assert.ThrowsAsync<HetznerApiException>(
+            () => Client().GetServerAsync(1, CancellationToken.None));
+
+        Assert.Equal(HetznerApiProblem.Unreachable, thrown.Problem);
+        Assert.Null(thrown.InnerException);
+        Assert.DoesNotContain("api.hetzner.cloud", thrown.Message, StringComparison.Ordinal);
+        Assert.DoesNotContain("api.hetzner.cloud", thrown.ToString(), StringComparison.Ordinal);
+        Assert.DoesNotContain(Log.Lines, line => line.Contains("api.hetzner.cloud", StringComparison.Ordinal));
+        Assert.DoesNotContain(Log.Lines, line => line.Contains(FailingStream.Failure, StringComparison.Ordinal));
+    }
+
+    /// <summary>
+    /// A call the client's own timeout cuts off, while the caller did not cancel, is thrown as a timeout, not as a
+    /// cancellation.
+    /// </summary>
+    [Fact]
+    public async Task GetServer_ClientTimeout_ThrowsTimedOut()
+    {
+        Cloud.Override = _ => throw new TaskCanceledException("The request timed out for api.hetzner.cloud.");
+
+        var thrown = await Assert.ThrowsAsync<HetznerApiException>(
+            () => Client().GetServerAsync(1, CancellationToken.None));
+
+        Assert.Equal(HetznerApiProblem.TimedOut, thrown.Problem);
+        Assert.Null(thrown.InnerException);
+        Assert.DoesNotContain("api.hetzner.cloud", thrown.ToString(), StringComparison.Ordinal);
+        Assert.DoesNotContain(Log.Lines, line => line.Contains("api.hetzner.cloud", StringComparison.Ordinal));
+    }
+
     /// <summary>An error answer larger than the limit is thrown too, instead of being read to find its code.</summary>
     [Fact]
     public async Task GetServer_ErrorAnswerLargerThanTheLimit_Throws()

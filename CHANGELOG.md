@@ -11,6 +11,7 @@ All notable changes to this plugin are documented here. The format follows
 - The plugin reads JSON with the plain serializer defaults, so a number in a string or a differently cased name is not read.
 - An answer is trusted only when its final address, after any redirect, is the API over HTTPS; otherwise the call throws.
 - `HetznerApiException` carries a `Problem` kind (`HetznerApiProblem`) for rate limits, server errors, locked servers and the other failures.
+- A platform that cannot be reached, a connection that breaks while an answer is read and a call the client times out are thrown as `HetznerApiException` with the `Unreachable` or `TimedOut` kind, with no inner exception, so the host and the port never reach a message or a log.
 - A plan change that the platform cleanly refuses after the power off powers the server on again when it was running, and removes the marker.
 
 ## [1.0.0] - 2026-11-12

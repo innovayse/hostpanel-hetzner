@@ -78,21 +78,6 @@ public sealed class HetznerEndpoint
         return string.Equals(hostname, ApiHost, StringComparison.OrdinalIgnoreCase);
     }
 
-    /// <summary>
-    /// Tells whether an address is the API's: HTTPS, the host <see cref="ApiHost"/> and the standard port. The sender
-    /// checks the address an answer finally came from with it, so a redirect can never make the plugin act on what
-    /// another host said, and an unknown address is never the API's.
-    /// </summary>
-    /// <param name="address">The address, or <see langword="null"/> when the answer names none.</param>
-    /// <returns><see langword="true"/> when the address is on the API.</returns>
-    public static bool IsApiAddress([NotNullWhen(true)] Uri? address)
-    {
-        return address is { IsAbsoluteUri: true }
-            && address.Scheme == Uri.UriSchemeHttps
-            && IsApiHost(address.Host)
-            && address.Port == ApiAddress.Port;
-    }
-
     /// <summary>Builds the address of a call.</summary>
     /// <param name="path">The path below the version segment, such as <c>servers/42</c>.</param>
     /// <param name="query">The query arguments, holding every name and value in clear text.</param>

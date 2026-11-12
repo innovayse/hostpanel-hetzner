@@ -1,4 +1,5 @@
 using System.Net;
+using Hostpanel.Sdk.Plugins.Http;
 using Innovayse.Hostpanel.Plugins.HetznerCloud.Domain;
 using Innovayse.Hostpanel.Plugins.HetznerCloud.Domain.Enums;
 using Innovayse.Hostpanel.Plugins.HetznerCloud.Domain.Exceptions;
@@ -579,5 +580,17 @@ public sealed class HetznerApiClientTests
         return Cloud.Requests.Count(
             request => request.Method == HttpMethod.Get
                 && request.Path.StartsWith("/v1/actions/", StringComparison.Ordinal));
+    }
+
+    /// <summary>
+    /// The plugin reads a 3xx answer as it is and never follows it, so it relies on a client that does not follow
+    /// redirects; the SDK contract proves that the kind of client a host hands out returns the redirect untouched.
+    /// </summary>
+    /// <returns>A task that finishes when the check has run.</returns>
+    [Fact]
+    public async Task Transport_Client_DoesNotFollowARedirect()
+    {
+        await PluginHttpContract.AssertRedirectIsNotFollowedAsync(
+            () => new HttpClient(new SocketsHttpHandler { AllowAutoRedirect = false }));
     }
 }

@@ -6,6 +6,8 @@ All notable changes to this plugin are documented here. The format follows
 
 ## [Unreleased]
 
+## [1.0.1] - 2026-11-12
+
 ### Changed
 
 - The plugin reads JSON with the plain serializer defaults, so a number in a string or a differently cased name is not read.
@@ -13,6 +15,11 @@ All notable changes to this plugin are documented here. The format follows
 - `HetznerApiException` carries a `Problem` kind (`HetznerApiProblem`) for rate limits, server errors, locked servers and the other failures.
 - A platform that cannot be reached, a connection that breaks while an answer is read and a call the client times out are thrown as `HetznerApiException` with the `Unreachable` or `TimedOut` kind, with no inner exception, so the host and the port never reach a message or a log.
 - A plan change that the platform cleanly refuses after the power off powers the server on again when it was running, and removes the marker.
+- The plugin is built on `Hostpanel.Sdk` 3.7.0, pinned as `[3.7.0]`.
+- The secret mask of a printed console address and root password is `SecretMask.Text` of the SDK, and the two private copies of the text are gone.
+- A call is sent, its body read and the address of the answer checked by `PluginHttp` of the SDK. The hand written bounded body reader and the final address check (`HetznerEndpoint.IsApiAddress`) are removed. The sender maps every `PluginHttpFault` to the plugin's own `HetznerApiException` in one place, so the problem kinds and messages do not change.
+- A call now has a deadline of its own, `HetznerLimits.Timeout` of 30 seconds, for the headers and again for the body, where before only the timeout of the client cut a call off.
+- A test proves with `PluginHttpContract.AssertRedirectIsNotFollowedAsync` that a client that does not follow redirects hands a redirect back as it is.
 
 ## [1.0.0] - 2026-11-12
 

@@ -9,7 +9,7 @@ and published by Innovayse. It is an external plugin: a separate .NET class libr
 
 - Plugin id: `hetzner-cloud`, type `Provisioning`, capabilities `virtualServer` and `virtualServerList`, server module
   `hetzner-cloud`, manifest version 2.
-- SDK: `Hostpanel.Sdk` **3.6.0** from nuget.org, pinned in `Directory.Packages.props`.
+- SDK: `Hostpanel.Sdk` **3.7.0** from nuget.org, pinned in `Directory.Packages.props`.
 - Target: `net8.0`.
 - License: proprietary, all rights reserved by Innovayse (see `LICENSE`).
 
@@ -94,7 +94,7 @@ before the first release:
 
 ## Gaps in the host
 
-The plugin is built to the SDK 3.6.0 virtual server contract, which is published on nuget.org. What is still missing is in the
+The plugin is built to the SDK 3.7.0 virtual server contract, which is published on nuget.org. What is still missing is in the
 host: on its `develop` branch the capability `virtualServer` is not known to the plugin activator, no `IPanelTransport` is
 registered, the server module ids are not mapped to plugin ids, and the console page does not yet split the fragment of the
 console address into the WebSocket address and the VNC password.

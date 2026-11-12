@@ -8,4 +8,13 @@ public static class HetznerLimits
     /// answer beyond this is not the platform's, and it is thrown instead of being held in memory.
     /// </summary>
     public const int MaxResponseBytes = 4 * 1024 * 1024;
+
+    /// <summary>
+    /// The most seconds the headers of an answer, and then its body, may take: 30. An answer that is slower is
+    /// thrown, because what it would have said is not known.
+    /// </summary>
+    public const int TimeoutSeconds = 30;
+
+    /// <summary>Gets the deadline of the headers of an answer and of its body.</summary>
+    public static TimeSpan Timeout { get; } = TimeSpan.FromSeconds(TimeoutSeconds);
 }

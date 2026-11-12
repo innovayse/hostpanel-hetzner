@@ -2,7 +2,7 @@
   "manifestVersion": 2,
   "id": "hetzner-cloud",
   "name": "Hetzner Cloud",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "author": "Innovayse",
   "description": "Virtual servers on Hetzner Cloud: create, start, stop, reboot, suspend, unsuspend, terminate, rebuild, change plan, reset the root password, console, usage, plan and image lists and server listing.",
   "type": "Provisioning",

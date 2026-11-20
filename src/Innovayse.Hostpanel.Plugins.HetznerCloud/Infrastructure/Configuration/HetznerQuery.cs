@@ -26,6 +26,15 @@ public static class HetznerQuery
     /// <summary>The kind of image the plugin installs: the operating system images the platform maintains.</summary>
     public const string TypeSystem = "system";
 
+    /// <summary>The kind of metric the plugin reads: the processor load.</summary>
+    public const string TypeCpu = "cpu";
+
+    /// <summary>The start of the window of a metrics answer, as an ISO 8601 time.</summary>
+    public const string Start = "start";
+
+    /// <summary>The end of the window of a metrics answer, as an ISO 8601 time.</summary>
+    public const string End = "end";
+
     /// <summary>The filter on the status of an image.</summary>
     public const string Status = "status";
 

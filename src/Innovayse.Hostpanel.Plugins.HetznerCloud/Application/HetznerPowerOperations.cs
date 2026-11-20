@@ -1,7 +1,6 @@
 using Hostpanel.Sdk.Plugins.Enums;
 using Hostpanel.Sdk.Plugins.Provisioning;
 using Innovayse.Hostpanel.Plugins.HetznerCloud.Application.Interfaces;
-using Innovayse.Hostpanel.Plugins.HetznerCloud.Domain;
 using Innovayse.Hostpanel.Plugins.HetznerCloud.Domain.Enums;
 using Innovayse.Hostpanel.Plugins.HetznerCloud.Domain.Exceptions;
 using Microsoft.Extensions.Logging;
@@ -11,20 +10,25 @@ namespace Innovayse.Hostpanel.Plugins.HetznerCloud.Application;
 /// <summary>
 /// Start, stop, reboot, suspend and unsuspend. Every operation reads the server first and acts only when its state is
 /// not already the wanted one, so a repeat is a success. Hetzner Cloud has no suspension: a suspended server is powered
-/// off (a hard power off) and carries the <see cref="HetznerLabels.SuspendedKey"/> label, and a start, a reboot, a plan
-/// change, a rebuild, a password reset and a console are refused for it until the label is removed. The label is
-/// written before the power off, so a client cannot start a server between the two steps.
+/// off (a hard power off) and marked in the plugin's own store (<see cref="IHetznerServiceState"/>), and a start, a
+/// reboot, a plan change, a rebuild, a password reset and a console are refused for it until the mark is cleared. The
+/// mark is written before the power off, so a client cannot start a server between the two steps.
 /// </summary>
 internal sealed class HetznerPowerOperations
 {
     /// <summary>Structured logger; it receives only service ids.</summary>
     private readonly ILogger _logger;
 
+    /// <summary>Where the suspension of a service is kept.</summary>
+    private readonly IHetznerServiceState _state;
+
     /// <summary>Initializes the operations.</summary>
     /// <param name="logger">Structured logger.</param>
-    public HetznerPowerOperations(ILogger logger)
+    /// <param name="state">Where the suspension of a service is kept.</param>
+    public HetznerPowerOperations(ILogger logger, IHetznerServiceState state)
     {
         _logger = logger;
+        _state = state;
     }
 
     /// <summary>Powers a server on.</summary>
@@ -45,7 +49,7 @@ internal sealed class HetznerPowerOperations
         }
 
         var server = loaded.Value;
-        if (server.IsSuspended)
+        if (await _state.IsSuspendedAsync(service.ServiceId, ct))
         {
             return HetznerServerAccess.AccessDenied();
         }
@@ -113,7 +117,7 @@ internal sealed class HetznerPowerOperations
         }
 
         var server = loaded.Value;
-        if (server.IsSuspended)
+        if (await _state.IsSuspendedAsync(service.ServiceId, ct))
         {
             return HetznerServerAccess.AccessDenied();
         }
@@ -133,7 +137,7 @@ internal sealed class HetznerPowerOperations
         return HetznerServerAccess.ActionFor(rebooted, PanelActionResult.Done());
     }
 
-    /// <summary>Suspends a server: marks it, then powers it off.</summary>
+    /// <summary>Suspends a server: marks the service as suspended, then powers the server off.</summary>
     /// <param name="api">The client of the project.</param>
     /// <param name="service">The service and its server.</param>
     /// <param name="ct">Cancellation token.</param>
@@ -153,15 +157,9 @@ internal sealed class HetznerPowerOperations
         var server = loaded.Value;
         HetznerServerAccess.RequireSettled(server);
         var changed = false;
-        if (!server.IsSuspended)
+        if (!await _state.IsSuspendedAsync(service.ServiceId, ct))
         {
-            var suspendedLabels = HetznerLabels.WithSuspended(server.Labels, suspended: true);
-            var marked = await api.SetLabelsAsync(server.Id, suspendedLabels, ct);
-            if (marked.Failure is { } notMarked)
-            {
-                return HetznerServerAccess.ActionFor(notMarked);
-            }
-
+            await _state.SetSuspendedAsync(service.ServiceId, true, ct);
             changed = true;
         }
 
@@ -184,12 +182,12 @@ internal sealed class HetznerPowerOperations
         return changed ? PanelActionResult.Done() : PanelActionResult.AlreadyDone();
     }
 
-    /// <summary>Lifts a suspension by removing the mark. The server stays off until the host starts it.</summary>
+    /// <summary>Lifts a suspension by clearing the mark. The server stays off until the host starts it.</summary>
     /// <param name="api">The client of the project.</param>
     /// <param name="service">The service and its server.</param>
     /// <param name="ct">Cancellation token.</param>
     /// <returns>
-    /// <c>AlreadyApplied</c> for a server that is not marked, otherwise the outcome of removing the mark.
+    /// <c>AlreadyApplied</c> for a service that is not suspended, otherwise <c>Succeeded</c>.
     /// </returns>
     public async Task<PanelActionResult> UnsuspendAsync(IHetznerApi api, PanelService service, CancellationToken ct)
     {
@@ -199,19 +197,13 @@ internal sealed class HetznerPowerOperations
             return HetznerServerAccess.ActionFor(missing);
         }
 
-        var server = loaded.Value;
-        if (!server.IsSuspended)
+        if (!await _state.IsSuspendedAsync(service.ServiceId, ct))
         {
             return PanelActionResult.AlreadyDone();
         }
 
-        var liftedLabels = HetznerLabels.WithSuspended(server.Labels, suspended: false);
-        var cleared = await api.SetLabelsAsync(server.Id, liftedLabels, ct);
-        if (cleared.Failure is null)
-        {
-            _logger.LogInformation("Hetzner Cloud server of service {ServiceId} unsuspended.", service.ServiceId);
-        }
-
-        return HetznerServerAccess.ActionFor(cleared, PanelActionResult.Done());
+        await _state.SetSuspendedAsync(service.ServiceId, false, ct);
+        _logger.LogInformation("Hetzner Cloud server of service {ServiceId} unsuspended.", service.ServiceId);
+        return PanelActionResult.Done();
     }
 }

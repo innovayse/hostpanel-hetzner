@@ -6,6 +6,42 @@ All notable changes to this plugin are documented here. The format follows
 
 ## [Unreleased]
 
+### Fixed
+
+- A terminate now removes the suspended mark and the plan change marker of the deleted server from the plugin's store,
+  so keys of deleted services no longer pile up towards the store's key limit.
+- The `firewallId` and `networkId` settings are read the way the host stores a number, so `4711` and `4711.0` both
+  mean 4711. A value with a fraction other than zero is still refused.
+
+## [1.1.0] - 2026-11-20
+
+### Added
+
+- Three optional settings: `location` (the location new servers are created in, for example `fsn1`), `firewallId` and
+  `networkId`. They are sent on a create as `location`, `firewalls` and `networks`, and left out when empty, so the
+  platform chooses the location as before. They are plugin wide until the SDK can carry options per product. A location
+  that is not a lower case name, or an id that is not a positive whole number, makes a create refuse with `Other` and
+  send nothing.
+- The plan list and the plan lookup of a create only hold the server types that have a price in the saved location, so a
+  plan the location does not sell is never offered and a create for it is refused as an unknown plan. Without a location
+  nothing is filtered.
+- Usage now reports the processor load of a running server, the latest sample of `GET /servers/{id}/metrics?type=cpu`
+  over the last five minutes, rounded to two decimals and held between 0 and 100. A metrics answer the plugin cannot
+  classify leaves the load out and the rest of the usage is still answered; a rate limit or a server error is thrown. A
+  server that is off or suspended is not asked for metrics.
+
+### Changed
+
+- The suspended mark and the resume marker of a plan change moved out of the server labels into the plugin's own store,
+  one key per service (`suspended:<service id>` and `plan-change:<service id>`). The plugin no longer replaces the labels
+  of a server, so a label someone else wrote is never lost. The only label the plugin writes is `hostpanel-service`, at
+  create. A server suspended by an earlier version with the `hostpanel-suspended` label is not recognised as suspended any
+  more. The host did not call this plugin yet, so no such server is expected.
+- The provider takes `IPluginStore` in its public constructor.
+- The plugin is built on `Hostpanel.Sdk` 3.10.0, pinned as `[3.10.0]`. It uses no member newer than 3.7.0, so
+  `minHostVersion` stays 0.4.0. `serverAccountIdLabel` is not needed for Hetzner Cloud: one server record is one project
+  and its token, and the manifest leaves the member out on purpose.
+
 ## [1.0.1] - 2026-11-12
 
 ### Changed

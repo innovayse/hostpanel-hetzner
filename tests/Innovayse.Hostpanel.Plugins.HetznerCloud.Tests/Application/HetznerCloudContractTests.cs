@@ -80,7 +80,7 @@ public sealed class HetznerCloudContractTests
             CancellationToken.None);
 
         Assert.Equal(PanelOperationOutcome.Succeeded, first.Outcome);
-        Assert.Equal(1, Harness.Cloud.Count(HttpMethod.Put, $"servers/{server.Id}"));
+        Assert.True(await Harness.State.IsSuspendedAsync(ProviderHarness.ServiceId, CancellationToken.None));
         Assert.Equal(1, Harness.Cloud.Count(HttpMethod.Post, $"servers/{server.Id}/actions/poweroff"));
     }
 
@@ -89,7 +89,7 @@ public sealed class HetznerCloudContractTests
     public async Task Unsuspend_Repeated_UnsuspendsOnce()
     {
         var server = Harness.Cloud.AddServer("web-0142", "off");
-        server.Labels["hostpanel-suspended"] = "true";
+        await Harness.State.SetSuspendedAsync(ProviderHarness.ServiceId, true, CancellationToken.None);
 
         var first = await VirtualServerContract.AssertUnsuspendIsIdempotentAsync(
             Harness.Provider,
@@ -98,7 +98,7 @@ public sealed class HetznerCloudContractTests
             CancellationToken.None);
 
         Assert.Equal(PanelOperationOutcome.Succeeded, first.Outcome);
-        Assert.Equal(1, Harness.Cloud.Count(HttpMethod.Put, $"servers/{server.Id}"));
+        Assert.False(await Harness.State.IsSuspendedAsync(ProviderHarness.ServiceId, CancellationToken.None));
     }
 
     /// <summary>A repeated terminate deletes once and then answers that the server is already gone.</summary>
@@ -170,7 +170,7 @@ public sealed class HetznerCloudContractTests
     public async Task Start_SuspendedServer_IsRefusedWithAccessDenied()
     {
         var server = Harness.Cloud.AddServer("web-0142", "off");
-        server.Labels["hostpanel-suspended"] = "true";
+        await Harness.State.SetSuspendedAsync(ProviderHarness.ServiceId, true, CancellationToken.None);
 
         await VirtualServerContract.AssertSuspendedServerIsNotStartedAsync(
             Harness.Provider,

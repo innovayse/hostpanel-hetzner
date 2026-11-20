@@ -9,30 +9,30 @@ and published by Innovayse. It is an external plugin: a separate .NET class libr
 
 - Plugin id: `hetzner-cloud`, type `Provisioning`, capabilities `virtualServer` and `virtualServerList`, server module
   `hetzner-cloud`, manifest version 2.
-- SDK: `Hostpanel.Sdk` **3.7.0** from nuget.org, pinned in `Directory.Packages.props`.
+- SDK: `Hostpanel.Sdk` **3.10.0** from nuget.org, pinned in `Directory.Packages.props`.
 - Target: `net8.0`.
 - License: proprietary, all rights reserved by Innovayse (see `LICENSE`).
 
 ## What it does
 
 One plugin instance serves every Hetzner Cloud project. The host sends the server record with each call and the plugin keeps no
-state. The provisioning reference of a virtual server is its Hetzner id. A plan is a Hetzner server type (for example `cx22`),
+state in memory (what it must remember about a service lives in its own store, see below). The provisioning reference of a virtual server is its Hetzner id. A plan is a Hetzner server type (for example `cx22`),
 an image is a Hetzner system image, identified by its name (for example `ubuntu-24.04`).
 
 | Host operation | Hetzner Cloud call | Notes |
 |---|---|---|
-| Create | `GET /servers?name=`, `POST /servers` | Keyed on the server name. The plugin labels the server `hostpanel-service=<service id>`. A server that holds the name with the same label is the earlier attempt: `AlreadyApplied` with its reference once it is running or off; while it is still being created the call throws so the host retries. A server of another service, or without the label, makes the name `NameInvalid`. The plan and the image are looked up first (`PackageUnknown`, `ImageUnknown`). The call waits for the create action and the start that follows it. An SSH key is authorized for root through cloud-init user data. |
+| Create | `GET /servers?name=`, `GET /server_types`, `POST /servers` | Keyed on the server name. The saved location, firewall and private network are sent when set, and the plan must be priced in the location. The plugin labels the server `hostpanel-service=<service id>`. A server that holds the name with the same label is the earlier attempt: `AlreadyApplied` with its reference once it is running or off; while it is still being created the call throws so the host retries. A server of another service, or without the label, makes the name `NameInvalid`. The plan and the image are looked up first (`PackageUnknown`, `ImageUnknown`). The call waits for the create action and the start that follows it. An SSH key is authorized for root through cloud-init user data. |
 | Start, stop | `poweron`, `poweroff` | The state is read first; a server already in the wanted state is `AlreadyApplied`. Stop is a hard power off. A server that is changing state makes the call throw so the host retries. |
 | Reboot | `reboot` | A soft reboot. A stopped server is refused (`Other`). |
-| Suspend, unsuspend | `PUT /servers/{id}` labels, `poweroff` | Hetzner Cloud has no suspension. Suspend writes the label `hostpanel-suspended=true` first, then powers the server off. Start, reboot, plan change, rebuild, password reset and console are refused with `AccessDenied` while the label is set. Unsuspend removes the label and does not start the server. All other labels are kept. |
+| Suspend, unsuspend | the plugin's own store, `poweroff` | Hetzner Cloud has no suspension. Suspend writes the key `suspended:<service id>` in the plugin's store first, then powers the server off. Nothing is written on the server. Start, reboot, plan change, rebuild, password reset and console are refused with `AccessDenied` while the key is set. Unsuspend removes the key and does not start the server. 
 | Terminate | `DELETE /servers/{id}` | Really deletes the server, because Hetzner Cloud bills it by the hour until it is deleted, and waits for the action. Only the platform's own `404 not_found` answer counts as already gone (`AlreadyApplied`). Delete protection is a refusal. |
 | Rebuild | `rebuild` | Erases the disk. Answers the generated root password. |
-| Change plan | `PUT /servers/{id}` labels, `poweroff`, `change_type`, `poweron` | The disk is upgraded to the new plan (`upgrade_disk`), which cannot be undone, so a plan with a smaller disk than the server has is refused. A resume marker label is written before the power off and removed at the end, so a retry finishes an interrupted change. The server ends in the state it was in: running stays running, off stays off. |
+| Change plan | ``poweroff`, `change_type`, `poweron` | The disk is upgraded to the new plan (`upgrade_disk`), which cannot be undone, so a plan with a smaller disk than the server has is refused. A resume marker is written in the plugin's store (key `plan-change:<service id>`) before the power off and removed at the end, so a retry finishes an interrupted change. The server ends in the state it was in: running stays running, off stays off. |
 | Reset root password | `reset_password` | Hetzner Cloud cannot set a chosen password, so the plugin answers the generated one. Needs a running server. |
 | Console | `request_console` | The address is the WebSocket address with the one time VNC password in its fragment. |
-| Usage | `GET /servers/{id}` | Power state, memory and disk of the plan, outgoing traffic and the traffic the plan includes, in bytes. No processor or in use figures. |
-| Plans, images | `GET /server_types`, `GET /images?type=system&status=available` | Every page is read. Deprecated server types and images are left out. |
-| List servers | `GET /servers?sort=id:asc` | Pages of 50; the cursor is the next page number. |
+| Usage | `GET /servers/{id}`, `GET /servers/{id}/metrics?type=cpu` | Power state, memory and disk of the plan, outgoing traffic and the traffic the plan includes, in bytes. For a running server that is not suspended also the processor load, the latest sample of the last five minutes, rounded to two decimals and held between 0 and 100. A metrics answer the plugin cannot classify (for example `invalid_input`) leaves the load out; a rate limit or a server error is thrown. No memory or disk in use. |
+| Plans, images | `GET /server_types`, `GET /images?type=system&status=available` | Every page is read. Deprecated server types and images are left out. With a location saved, only the server types that have a price in that location are listed (a server type that names no prices is left out then). |
+| List servers | `GET /servers?sort=id:asc` | Pages of 50; the cursor is the next page number. A server whose service label names a suspended service is listed as suspended (one read of the plugin's store per labelled server). |
 | Test connection | `GET /servers` | Never throws for a platform that cannot be reached. The count is `meta.pagination.total_entries`; Hetzner Cloud reports no version. |
 
 All calls go through the host's `IPanelTransport`; the plugin never creates its own `HttpClient`.
@@ -55,20 +55,32 @@ and the **API token**: a Hetzner Cloud project token with read and write permiss
 
 ## Settings
 
-None. Everything the plugin needs arrives with the server record. The location of a new server is chosen by Hetzner Cloud.
+All settings are optional; the server record carries everything else.
+
+| Key | Meaning |
+|---|---|
+| `location` | The name of the location new servers are created in, for example `fsn1`, `nbg1` or `hel1`. Empty lets Hetzner Cloud choose. It also narrows the plan list to the server types priced there. Only lower case letters, digits and hyphens are accepted. |
+| `firewallId` | The id of a firewall every new server is put behind. Empty means none. A positive whole number. |
+| `networkId` | The id of a private network every new server is attached to. Empty means none. A positive whole number. |
+
+The settings are plugin wide: the SDK cannot yet pass them per product (tracked in innovayse/hostpanel-sdk#95). A setting that cannot be understood refuses a create (`Other`) without a request. `serverAccountIdLabel` is not needed for Hetzner Cloud: one server record is one project and its API token, so the manifest leaves it out.
+
+The plugin keeps two kinds of mark in the plugin store the host provides, one key per service: `suspended:<service id>` while a service is suspended and `plan-change:<service id>` (value `was-running` or `was-off`) while a plan change is under way. Nothing but the service label `hostpanel-service=<service id>`, which lets a retried create recognise its own server, is ever written on a server. The host caps the keys of a plugin store (1000 by default), so that many services suspended or being moved at the same moment is the limit.
 
 ## Behaviour to know
 
 - The root password a client asked for is never sent: Hetzner Cloud generates it and returns it once. If the answer of a create
   is lost and the host retries, the retry answers `AlreadyApplied` without a password; the host then resets the root password.
-- A plan change writes the label `hostpanel-plan-change` before it powers the server off, recording whether the server was
-  running (`was-running`) or off (`was-off`), and removes it after the server is back as it was. A change that is interrupted
-  leaves the label; its retry finishes the job: it moves the server if it is not yet on the new plan, powers it on when it was
-  running and removes the label. A server that was off before the change stays off.
+- A plan change writes the key `plan-change:<service id>` in the plugin store before it powers the server off, recording
+  whether the server was running (`was-running`) or off (`was-off`), and removes it after the server is back as it was. A
+  change that is interrupted leaves the key; its retry finishes the job: it moves the server if it is not yet on the new
+  plan, powers it on when it was running and removes the key. A server that was off before the change stays off.
   If the platform cleanly refuses the move after the power off (for example a protected server), the plugin powers the server
-  on again when the label says it was running, removes the label and answers the refusal, so a refusal never leaves a server
+  on again when the key says it was running, removes the key and answers the refusal, so a refusal never leaves a server
   off.
-- Labels are replaced as a whole by Hetzner Cloud, so a label written by someone else between the read and the write can be lost.
+- No state is kept in labels any more, so a label written by someone else is never touched or lost. A server suspended by an
+  earlier version with the label `hostpanel-suspended` is not recognised as suspended any more; the host did not call this
+  plugin yet, so none is expected.
 - A listing that runs while servers are deleted can miss a server, because the pages are numbered.
 
 ## Assumptions to verify against a real project
@@ -88,13 +100,18 @@ before the first release:
 - A `rebuild` is not idempotent when its answer is lost: the plugin cannot tell that it already ran, so the host's retry
   wipes the disk again and the platform issues a new root password.
 - `request_console` answers `wss_url` and `password` at once, with no action to wait for.
+- `POST /servers` accepts `location` (a location name), `firewalls` (`[{"firewall": <id>}]`) and `networks` (`[<id>]`) as
+  top level members, and `GET /server_types` lists `prices` with a `location` member for every location a type is sold in.
+- `GET /servers/{id}/metrics` takes `type=cpu`, `start` and `end` (ISO 8601, UTC) and answers
+  `metrics.time_series.cpu.values` as `[time, "value"]` pairs, the value being a percentage of the whole server; verify that
+  it never exceeds 100 for a server with several cores, because the plugin holds it at 100.
 - cloud-init user data that names the root user and its `ssh_authorized_keys` is applied on the system images, next to the root
   password Hetzner Cloud generates.
 - Server names: the plugin accepts lower case host names only.
 
 ## Gaps in the host
 
-The plugin is built to the SDK 3.7.0 virtual server contract, which is published on nuget.org. What is still missing is in the
+The plugin is built to the SDK 3.10.0 virtual server contract, which is published on nuget.org. What is still missing is in the
 host: on its `develop` branch the capability `virtualServer` is not known to the plugin activator, no `IPanelTransport` is
 registered, the server module ids are not mapped to plugin ids, and the console page does not yet split the fragment of the
 console address into the WebSocket address and the VNC password.

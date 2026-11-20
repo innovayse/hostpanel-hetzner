@@ -11,6 +11,17 @@ namespace Innovayse.Hostpanel.Plugins.HetznerCloud.Infrastructure.Dtos;
 /// <param name="UserData">
 /// The cloud-init configuration, or <see langword="null"/> for none; left out of the body when <see langword="null"/>.
 /// </param>
+/// <param name="Location">
+/// The name of the location, or <see langword="null"/> to let the platform choose; left out of the body when
+/// <see langword="null"/>.
+/// </param>
+/// <param name="Firewalls">
+/// The firewalls the server is put behind, or <see langword="null"/> for none; left out when <see langword="null"/>.
+/// </param>
+/// <param name="Networks">
+/// The ids of the private networks the server is attached to, or <see langword="null"/> for none; left out when
+/// <see langword="null"/>.
+/// </param>
 internal sealed record HetznerCreateServerWire(
     [property: JsonPropertyName("name")] string Name,
     [property: JsonPropertyName("server_type")] string ServerType,
@@ -19,4 +30,13 @@ internal sealed record HetznerCreateServerWire(
     [property: JsonPropertyName("start_after_create")] bool StartAfterCreate,
     [property: JsonPropertyName("user_data")]
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
-    string? UserData);
+    string? UserData,
+    [property: JsonPropertyName("location")]
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    string? Location,
+    [property: JsonPropertyName("firewalls")]
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    IReadOnlyList<HetznerFirewallWire>? Firewalls,
+    [property: JsonPropertyName("networks")]
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    IReadOnlyList<long>? Networks);

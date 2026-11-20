@@ -3,8 +3,9 @@ using Hostpanel.Sdk.Plugins.Enums;
 using Hostpanel.Sdk.Plugins.Provisioning;
 using Hostpanel.Sdk.Plugins.VirtualServers;
 using Innovayse.Hostpanel.Plugins.HetznerCloud.Application;
+using Innovayse.Hostpanel.Plugins.HetznerCloud.Domain.Exceptions;
+using Innovayse.Hostpanel.Plugins.HetznerCloud.Infrastructure.Configuration;
 using Innovayse.Hostpanel.Plugins.HetznerCloud.Tests.Support;
-using Microsoft.Extensions.Configuration;
 
 namespace Innovayse.Hostpanel.Plugins.HetznerCloud.Tests.Application;
 
@@ -26,7 +27,7 @@ public sealed class HetznerReadTests
 
         var usage = result.Value!;
         Assert.Equal(VirtualServerPowerState.Running, usage.State);
-        Assert.Null(usage.CpuPercent);
+        Assert.Equal(30.26, usage.CpuPercent);
         Assert.Null(usage.MemoryUsedBytes);
         Assert.Equal(4L * 1_073_741_824, usage.MemoryLimitBytes);
         Assert.Null(usage.DiskUsedBytes);
@@ -41,7 +42,7 @@ public sealed class HetznerReadTests
     public async Task Usage_SuspendedServer_ReportsSuspended()
     {
         var server = Harness.Cloud.AddServer("web-0142", "off");
-        server.Labels["hostpanel-suspended"] = "true";
+        await Harness.State.SetSuspendedAsync(ProviderHarness.ServiceId, true, CancellationToken.None);
 
         var result = await Harness.Provider.GetServerUsageAsync(ProviderHarness.On(server), CancellationToken.None);
 
@@ -81,6 +82,145 @@ public sealed class HetznerReadTests
     }
 
     /// <summary>
+    /// With a location saved, the plan list holds only the server types priced there, so a plan the location does not
+    /// offer is never listed.
+    /// </summary>
+    [Fact]
+    public async Task ListPlans_WithALocation_HoldsOnlyThePlansOfferedThere()
+    {
+        var fsn = new ProviderHarness(Location("fsn1"));
+        var hel = new ProviderHarness(Location("hel1"));
+        var catalogue = new VirtualServerCatalogContext(ProviderHarness.Server());
+
+        var inFalkenstein = await fsn.Provider.ListPlansAsync(catalogue, CancellationToken.None);
+        var inHelsinki = await hel.Provider.ListPlansAsync(catalogue, CancellationToken.None);
+
+        Assert.Equal(["cx22", "cx32"], inFalkenstein.Value!.Select(plan => plan.Name).ToArray());
+        Assert.Equal(["cx42"], inHelsinki.Value!.Select(plan => plan.Name).ToArray());
+    }
+
+    /// <summary>
+    /// The usage of a running server asks for the processor metrics of the last five minutes, with the token in the
+    /// header only, and reads the latest sample.
+    /// </summary>
+    [Fact]
+    public async Task Usage_Metrics_AreAskedForTheCpuOfTheLastFiveMinutes()
+    {
+        var server = Harness.Cloud.AddServer("web-0142");
+
+        await Harness.Provider.GetServerUsageAsync(ProviderHarness.On(server), CancellationToken.None);
+
+        var request = Assert.Single(
+            Harness.Cloud.Requests,
+            candidate => candidate.Path.EndsWith("/metrics", StringComparison.Ordinal));
+        Assert.Equal($"/v1/servers/{server.Id}/metrics", request.Path);
+        Assert.Equal("cpu", request.Query["type"]);
+        Assert.Equal("2026-11-11T09:30:00Z", request.Query["end"]);
+        Assert.Equal("2026-11-11T09:25:00Z", request.Query["start"]);
+        Assert.DoesNotContain(FakeHetznerCloud.Token, request.Path + request.RawQuery, StringComparison.Ordinal);
+    }
+
+    /// <summary>
+    /// A load above one hundred is held at one hundred, one that is not a number is left out, and a series with no
+    /// sample gives no load.
+    /// </summary>
+    /// <param name="sample">The latest sample the platform reports, as text, or <see langword="null"/>.</param>
+    /// <param name="expected">The load the usage answers, or <see langword="null"/> for none.</param>
+    [Theory]
+    [InlineData("250.0", 100.0)]
+    [InlineData("0", 0.0)]
+    [InlineData("-3", null)]
+    [InlineData("n/a", null)]
+    [InlineData(null, null)]
+    public async Task Usage_CpuSample_IsHeldBetweenZeroAndOneHundredOrLeftOut(string? sample, double? expected)
+    {
+        var server = Harness.Cloud.AddServer("web-0142");
+        Harness.Cloud.CpuSamples.Clear();
+        if (sample is not null)
+        {
+            Harness.Cloud.CpuSamples.Add(sample);
+        }
+
+        var result = await Harness.Provider.GetServerUsageAsync(ProviderHarness.On(server), CancellationToken.None);
+
+        Assert.Equal(expected, result.Value!.CpuPercent);
+    }
+
+    /// <summary>
+    /// A metrics call the platform refuses in a way the plugin does not classify (it cannot process the input) leaves
+    /// the load out, and the rest of the usage is still answered.
+    /// </summary>
+    [Fact]
+    public async Task Usage_MetricsRefused_StillAnswersTheRest()
+    {
+        var server = Harness.Cloud.AddServer("web-0142");
+        Harness.Cloud.Override = request => request.Path.EndsWith("/metrics", StringComparison.Ordinal)
+            ? FakeHetznerCloud.Error(HttpStatusCode.UnprocessableEntity, "invalid_input")
+            : null;
+
+        var result = await Harness.Provider.GetServerUsageAsync(ProviderHarness.On(server), CancellationToken.None);
+
+        Assert.Equal(PanelOperationOutcome.Succeeded, result.Outcome);
+        Assert.Null(result.Value!.CpuPercent);
+        Assert.Equal(40L * 1_073_741_824, result.Value.DiskLimitBytes);
+    }
+
+    /// <summary>A rate limited metrics call leaves the outcome unknown, so it is thrown.</summary>
+    [Fact]
+    public async Task Usage_MetricsRateLimited_Throws()
+    {
+        var server = Harness.Cloud.AddServer("web-0142");
+        Harness.Cloud.Override = request => request.Path.EndsWith("/metrics", StringComparison.Ordinal)
+            ? FakeHetznerCloud.Error(HttpStatusCode.TooManyRequests, "rate_limit_exceeded")
+            : null;
+
+        await Assert.ThrowsAsync<HetznerApiException>(
+            () => Harness.Provider.GetServerUsageAsync(ProviderHarness.On(server), CancellationToken.None));
+    }
+
+    /// <summary>A server that is off, or suspended, has nothing to measure, so no metrics are asked for.</summary>
+    [Fact]
+    public async Task Usage_StoppedOrSuspendedServer_AsksForNoMetrics()
+    {
+        var stopped = Harness.Cloud.AddServer("web-0142", "off");
+        var suspended = Harness.Cloud.AddServer("web-0143", serviceId: 43);
+        await Harness.State.SetSuspendedAsync(43, true, CancellationToken.None);
+        var context = new PanelAccountContext(
+            ProviderHarness.Server(),
+            new PanelService(43, ProviderHarness.Reference(suspended)));
+
+        await Harness.Provider.GetServerUsageAsync(ProviderHarness.On(stopped), CancellationToken.None);
+        var result = await Harness.Provider.GetServerUsageAsync(context, CancellationToken.None);
+
+        Assert.Equal(VirtualServerPowerState.Suspended, result.Value!.State);
+        Assert.DoesNotContain(
+            Harness.Cloud.Requests,
+            request => request.Path.EndsWith("/metrics", StringComparison.Ordinal));
+    }
+
+    /// <summary>A server that carries no service label was not created by this plugin and is never suspended.</summary>
+    [Fact]
+    public async Task ListServers_ServerWithoutAServiceLabel_IsActive()
+    {
+        Harness.Cloud.AddServer("stranger-0001", "off", serviceId: null);
+        await Harness.State.SetSuspendedAsync(ProviderHarness.ServiceId, true, CancellationToken.None);
+
+        var result = await Harness.Provider.ListServersAsync(
+            new PanelListAccountsContext(ProviderHarness.Server(), null),
+            CancellationToken.None);
+
+        Assert.Equal(PanelAccountStatus.Active, Assert.Single(result.Accounts).Status);
+    }
+
+    /// <summary>Builds the settings that name a location.</summary>
+    /// <param name="location">The location name.</param>
+    /// <returns>The settings by key.</returns>
+    private static Dictionary<string, string?> Location(string location)
+    {
+        return new Dictionary<string, string?> { [HetznerConfigKeys.Location] = location };
+    }
+
+    /// <summary>
     /// The image list holds every installable system image once, by name, and leaves out a deprecated one.
     /// </summary>
     [Fact]
@@ -106,8 +246,8 @@ public sealed class HetznerReadTests
     public async Task ListServers_AnswersTheServersWithTheirStatus()
     {
         Harness.Cloud.AddServer("web-0142", typeName: "cx32");
-        var suspended = Harness.Cloud.AddServer("blog-0203", "off");
-        suspended.Labels["hostpanel-suspended"] = "true";
+        Harness.Cloud.AddServer("blog-0203", "off", serviceId: 43);
+        await Harness.State.SetSuspendedAsync(43, true, CancellationToken.None);
 
         var result = await Harness.Provider.ListServersAsync(
             new PanelListAccountsContext(ProviderHarness.Server(), null),
@@ -215,9 +355,10 @@ public sealed class HetznerReadTests
     {
         var unreachable = new FakePanelTransport(new UnreachablePlatform());
         var provider = new HetznerCloudProvisioningProvider(
-            new ConfigurationBuilder().Build(),
+            ProviderHarness.Settings(null),
             Harness.Log,
             unreachable,
+            Harness.Store,
             Harness.Clock);
 
         var result = await provider.TestServerConnectionAsync(

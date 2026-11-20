@@ -19,6 +19,9 @@ public static class HetznerPaths
     /// <summary>The collection of images.</summary>
     public const string Images = "images";
 
+    /// <summary>The metrics of one server.</summary>
+    public const string Metrics = "metrics";
+
     /// <summary>The action that powers a server on.</summary>
     public const string PowerOn = "poweron";
 
@@ -49,6 +52,14 @@ public static class HetznerPaths
     public static string Server(long id)
     {
         return $"{Servers}/{id.ToString(CultureInfo.InvariantCulture)}";
+    }
+
+    /// <summary>Builds the path of the metrics of one server.</summary>
+    /// <param name="id">The platform's id of the server.</param>
+    /// <returns>The path.</returns>
+    public static string ServerMetrics(long id)
+    {
+        return $"{Server(id)}/{Metrics}";
     }
 
     /// <summary>Builds the path of an action on one server.</summary>

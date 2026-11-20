@@ -150,8 +150,7 @@ public sealed class ReleaseMetadataTests
         Assert.True(start >= 0, "CHANGELOG.md has no section '" + heading + "'.");
 
         var section = lines.Skip(start + 1).TakeWhile(line => !line.StartsWith("## ", StringComparison.Ordinal));
-        var notes = string.Join('
-', section).Trim();
+        var notes = string.Join('\n', section).Trim();
 
         Assert.InRange(notes.Length, MinNotesLength, MaxNotesLength);
     }

@@ -6,13 +6,6 @@ All notable changes to this plugin are documented here. The format follows
 
 ## [Unreleased]
 
-### Fixed
-
-- A terminate now removes the suspended mark and the plan change marker of the deleted server from the plugin's store,
-  so keys of deleted services no longer pile up towards the store's key limit.
-- The `firewallId` and `networkId` settings are read the way the host stores a number, so `4711` and `4711.0` both
-  mean 4711. A value with a fraction other than zero is still refused.
-
 ## [1.1.0] - 2026-11-20
 
 ### Added
@@ -41,6 +34,13 @@ All notable changes to this plugin are documented here. The format follows
 - The plugin is built on `Hostpanel.Sdk` 3.10.0, pinned as `[3.10.0]`. It uses no member newer than 3.7.0, so
   `minHostVersion` stays 0.4.0. `serverAccountIdLabel` is not needed for Hetzner Cloud: one server record is one project
   and its token, and the manifest leaves the member out on purpose.
+
+### Fixed
+
+- A terminate now removes the suspended mark and the plan change marker of the deleted server from the plugin's store,
+  so keys of deleted services no longer pile up towards the store's key limit.
+- The `firewallId` and `networkId` settings are read the way the host stores a number, so `4711` and `4711.0` both
+  mean 4711. A value with a fraction other than zero is still refused.
 
 ## [1.0.1] - 2026-11-12
 

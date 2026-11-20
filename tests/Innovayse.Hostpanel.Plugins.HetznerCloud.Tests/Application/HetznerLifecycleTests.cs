@@ -282,11 +282,7 @@ public sealed class HetznerLifecycleTests
         {
             if (request.Path.EndsWith("/poweroff", StringComparison.Ordinal))
             {
-                // The in memory store completes synchronously, so reading its task result cannot block.
-                markedWhenPoweredOff = Harness.State
-                    .PlanChangeOfAsync(ProviderHarness.ServiceId, CancellationToken.None)
-                    .GetAwaiter()
-                    .GetResult();
+                markedWhenPoweredOff = Harness.PlanChangeMarkNow();
             }
 
             return null;

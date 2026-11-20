@@ -198,6 +198,7 @@ internal sealed class FakeHetznerCloud : HttpMessageHandler
             _ => 40,
         };
     }
+
     /// <summary>Tells the locations a server type is offered in.</summary>
     /// <param name="name">The server type name.</param>
     /// <returns>The location names: the large type is offered in one location only, the rest in two.</returns>

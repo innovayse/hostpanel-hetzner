@@ -236,6 +236,7 @@ internal sealed class HetznerApiClient : IHetznerApi
             ? HetznerResult<HetznerConsole>.Fail(failure)
             : HetznerResult<HetznerConsole>.Accept(HetznerWireMapper.ToConsole(reply.Value));
     }
+
     /// <inheritdoc/>
     public async Task<HetznerResult<HetznerReadings>> ReadReadingsAsync(long id, CancellationToken ct)
     {

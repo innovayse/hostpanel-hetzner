@@ -112,6 +112,7 @@ internal static class HetznerWireMapper
                 HetznerApiProblem.InvalidAnswer,
                 "the answer holds no usable console address");
     }
+
     /// <summary>
     /// Maps a metrics answer to the readings: the latest sample of the processor series. A sample that is not a time
     /// and a number written as text is not read, so a figure that cannot be read is absent instead of guessed.

@@ -3,6 +3,7 @@ using Hostpanel.Sdk.Plugins.Provisioning;
 using Hostpanel.Sdk.Plugins.Store;
 using Hostpanel.Sdk.Plugins.VirtualServers;
 using Innovayse.Hostpanel.Plugins.HetznerCloud.Application;
+using Innovayse.Hostpanel.Plugins.HetznerCloud.Domain.Enums;
 using Innovayse.Hostpanel.Plugins.HetznerCloud.Infrastructure;
 using Microsoft.Extensions.Configuration;
 
@@ -66,6 +67,17 @@ internal sealed class ProviderHarness
 
     /// <summary>Gets the provider under test.</summary>
     public HetznerCloudProvisioningProvider Provider { get; }
+
+    /// <summary>
+    /// Reads the resume marker of the plan change of the sample service without awaiting, for a fake of the platform
+    /// that must answer synchronously while the provider is in the middle of a call. The in memory store completes
+    /// every call synchronously, so the wait never blocks.
+    /// </summary>
+    /// <returns>What the marker says.</returns>
+    public HetznerPlanChangeMark PlanChangeMarkNow()
+    {
+        return State.PlanChangeOfAsync(ServiceId, CancellationToken.None).GetAwaiter().GetResult();
+    }
 
     /// <summary>Builds the configuration the host composes for the plugin.</summary>
     /// <param name="settings">The settings by key, or <see langword="null"/> for none.</param>

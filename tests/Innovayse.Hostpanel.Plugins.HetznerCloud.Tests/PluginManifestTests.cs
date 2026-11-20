@@ -3,8 +3,10 @@ using System.Text.Json.Serialization;
 using Hostpanel.Sdk.Plugins.Enums;
 using Hostpanel.Sdk.Plugins.Manifest;
 using Hostpanel.Sdk.Plugins.Provisioning;
+using Hostpanel.Sdk.Plugins.Store;
 using Hostpanel.Sdk.Plugins.VirtualServers;
 using Innovayse.Hostpanel.Plugins.HetznerCloud.Application;
+using Innovayse.Hostpanel.Plugins.HetznerCloud.Infrastructure.Configuration;
 
 namespace Innovayse.Hostpanel.Plugins.HetznerCloud.Tests;
 
@@ -78,23 +80,35 @@ public sealed class PluginManifestTests
     }
 
     /// <summary>
-    /// The provider has the one public constructor the host activates, and it takes the configuration and the transport
-    /// the host always hands over.
+    /// The provider has the one public constructor the host activates, and it takes the configuration, the transport
+    /// and the plugin store its state lives in.
     /// </summary>
     [Fact]
-    public void Provider_HasOnePublicConstructorThatTakesTheConfigurationAndTheTransport()
+    public void Provider_HasOnePublicConstructorThatTakesTheConfigurationTheTransportAndTheStore()
     {
         var constructor = Assert.Single(typeof(HetznerCloudProvisioningProvider).GetConstructors());
 
         Assert.Contains(constructor.GetParameters(), parameter => parameter.ParameterType.Name == "IConfiguration");
         Assert.Contains(constructor.GetParameters(), parameter => parameter.ParameterType == typeof(IPanelTransport));
+        Assert.Contains(constructor.GetParameters(), parameter => parameter.ParameterType == typeof(IPluginStore));
     }
 
-    /// <summary>The plugin declares no setting, because everything it needs arrives with the server record.</summary>
+    /// <summary>
+    /// The manifest declares exactly the settings the code reads, under the keys of <c>HetznerConfigKeys</c>, and none
+    /// of them is required: a plugin saved without them lets the platform choose.
+    /// </summary>
     [Fact]
-    public void Manifest_DeclaresNoSettings()
+    public void Manifest_DeclaresTheOptionalSettingsTheCodeReads()
     {
-        Assert.Empty(Load().GetSettings());
+        var settings = Load().GetSettings();
+
+        Assert.Equal(
+            [HetznerConfigKeys.Location, HetznerConfigKeys.FirewallId, HetznerConfigKeys.NetworkId],
+            settings.Select(setting => setting.Key).ToArray());
+        Assert.Equal(
+            [PluginSettingType.Text, PluginSettingType.Number, PluginSettingType.Number],
+            settings.Select(setting => setting.Type).ToArray());
+        Assert.All(settings, setting => Assert.False(setting.Required));
     }
 
     /// <summary>The manifest version equals the assembly version, so a release cannot ship a stale manifest.</summary>

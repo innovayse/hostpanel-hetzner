@@ -7,7 +7,6 @@ using Innovayse.Hostpanel.Plugins.HetznerCloud.Application;
 using Innovayse.Hostpanel.Plugins.HetznerCloud.Domain.Enums;
 using Innovayse.Hostpanel.Plugins.HetznerCloud.Domain.Exceptions;
 using Innovayse.Hostpanel.Plugins.HetznerCloud.Tests.Support;
-using Microsoft.Extensions.Configuration;
 
 namespace Innovayse.Hostpanel.Plugins.HetznerCloud.Tests.Application;
 
@@ -214,9 +213,10 @@ public sealed class HetznerFailureTests
     public async Task EveryOperation_UnreachablePlatform_Throws()
     {
         var provider = new HetznerCloudProvisioningProvider(
-            new ConfigurationBuilder().Build(),
+            ProviderHarness.Settings(null),
             Harness.Log,
             new FakePanelTransport(new UnreachablePlatform()),
+            Harness.Store,
             Harness.Clock);
         var context = new PanelAccountContext(ProviderHarness.Server(), ProviderHarness.Service("1042"));
 

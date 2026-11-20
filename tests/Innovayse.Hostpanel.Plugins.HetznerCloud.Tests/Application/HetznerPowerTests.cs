@@ -90,12 +90,12 @@ public sealed class HetznerPowerTests
 
         Assert.Equal(PanelOperationOutcome.Succeeded, result.Outcome);
         Assert.Equal("off", server.Status);
-        Assert.Equal("true", server.Labels["hostpanel-suspended"]);
+        Assert.True(await Harness.State.IsSuspendedAsync(ProviderHarness.ServiceId, CancellationToken.None));
+        Assert.Equal(["hostpanel-service", "team"], server.Labels.Keys.Order().ToArray());
         Assert.Equal("blue", server.Labels["team"]);
         Assert.Equal("42", server.Labels["hostpanel-service"]);
         var changes = Harness.Cloud.Requests.Where(request => request.Method != HttpMethod.Get);
-        var order = changes.Select(request => request.Method.Method).ToArray();
-        Assert.Equal(["PUT", "POST"], order);
+        Assert.Equal(["POST"], changes.Select(request => request.Method.Method).ToArray());
     }
 
     /// <summary>A server that is marked and running (an interrupted suspension) is finished by the repeat.</summary>
@@ -103,13 +103,14 @@ public sealed class HetznerPowerTests
     public async Task Suspend_MarkedButRunning_PowersItOff()
     {
         var server = Harness.Cloud.AddServer("web-0142");
-        server.Labels["hostpanel-suspended"] = "true";
+        await Harness.State.SetSuspendedAsync(ProviderHarness.ServiceId, true, CancellationToken.None);
 
         var result = await Harness.Provider.SuspendServerAsync(Suspend(server), CancellationToken.None);
 
         Assert.Equal(PanelOperationOutcome.Succeeded, result.Outcome);
         Assert.Equal("off", server.Status);
-        Assert.Equal(0, Harness.Cloud.Count(HttpMethod.Put, $"servers/{server.Id}"));
+        var changes = Harness.Cloud.Requests.Where(request => request.Method != HttpMethod.Get);
+        Assert.Equal(["POST"], changes.Select(request => request.Method.Method).ToArray());
     }
 
     /// <summary>Lifting a suspension removes the mark and does not power the server on.</summary>
@@ -117,12 +118,12 @@ public sealed class HetznerPowerTests
     public async Task Unsuspend_SuspendedServer_RemovesTheMarkAndKeepsItOff()
     {
         var server = Harness.Cloud.AddServer("web-0142", "off");
-        server.Labels["hostpanel-suspended"] = "true";
+        await Harness.State.SetSuspendedAsync(ProviderHarness.ServiceId, true, CancellationToken.None);
 
         var result = await Harness.Provider.UnsuspendServerAsync(ProviderHarness.On(server), CancellationToken.None);
 
         Assert.Equal(PanelOperationOutcome.Succeeded, result.Outcome);
-        Assert.DoesNotContain("hostpanel-suspended", server.Labels.Keys);
+        Assert.False(await Harness.State.IsSuspendedAsync(ProviderHarness.ServiceId, CancellationToken.None));
         Assert.Equal("off", server.Status);
         Assert.Equal(0, Harness.Cloud.Count(HttpMethod.Post, $"servers/{server.Id}/actions/poweron"));
     }
@@ -135,7 +136,7 @@ public sealed class HetznerPowerTests
     public async Task SuspendedServer_RefusesRebootPlanChangeRebuildPasswordAndConsole()
     {
         var server = Harness.Cloud.AddServer("web-0142", "off");
-        server.Labels["hostpanel-suspended"] = "true";
+        await Harness.State.SetSuspendedAsync(ProviderHarness.ServiceId, true, CancellationToken.None);
         var context = ProviderHarness.On(server);
 
         var reboot = await Harness.Provider.RebootServerAsync(context, CancellationToken.None);

@@ -12,7 +12,7 @@ namespace Innovayse.Hostpanel.Plugins.HetznerCloud.Infrastructure;
 
 /// <summary>
 /// Calls one Hetzner Cloud project over the client the host's transport provides. Reads are GET; every change is a
-/// POST, PUT or DELETE with a JSON body, so no secret is ever in an address. A call that starts an action returns only
+/// POST or DELETE with a JSON body, so no secret is ever in an address. A call that starts an action returns only
 /// after the action ended; a clear, final refusal is a failed result, and any other unexpected answer is thrown (see
 /// <see cref="HetznerSender"/> and <see cref="HetznerActionWaiter"/>).
 /// </summary>
@@ -24,6 +24,9 @@ internal sealed class HetznerApiClient : IHetznerApi
     /// <summary>Waits for the actions the calls start.</summary>
     private readonly HetznerActionWaiter _waiter;
 
+    /// <summary>The clock the window of a metrics read ends on.</summary>
+    private readonly TimeProvider _time;
+
     /// <summary>Initializes the client.</summary>
     /// <param name="http">The client created by the host's transport for this operation.</param>
     /// <param name="endpoint">Where the API answers and the token to sign with.</param>
@@ -31,6 +34,7 @@ internal sealed class HetznerApiClient : IHetznerApi
     /// <param name="logger">Structured logger.</param>
     public HetznerApiClient(HttpClient http, HetznerEndpoint endpoint, TimeProvider time, ILogger logger)
     {
+        _time = time;
         _sender = new HetznerSender(http, endpoint, time, logger);
         _waiter = new HetznerActionWaiter(_sender, time);
     }
@@ -83,24 +87,27 @@ internal sealed class HetznerApiClient : IHetznerApi
     }
 
     /// <inheritdoc/>
-    public Task<HetznerResult<IReadOnlyList<VirtualServerPlan>>> ListPlansAsync(CancellationToken ct)
+    public Task<HetznerResult<IReadOnlyList<VirtualServerPlan>>> ListPlansAsync(string? location, CancellationToken ct)
     {
         return ReadAllAsync<HetznerServerTypesWire, VirtualServerPlan>(
             HetznerOperations.ListPlans,
             HetznerPaths.ServerTypes,
             [],
-            HetznerWireMapper.ToPlanPage,
+            wire => HetznerWireMapper.ToPlanPage(wire, location),
             ct);
     }
 
     /// <inheritdoc/>
-    public async Task<HetznerResult<VirtualServerPlan>> FindPlanAsync(string name, CancellationToken ct)
+    public async Task<HetznerResult<VirtualServerPlan>> FindPlanAsync(
+        string name,
+        string? location,
+        CancellationToken ct)
     {
         var plans = await ReadAllAsync<HetznerServerTypesWire, VirtualServerPlan>(
             HetznerOperations.ListPlans,
             HetznerPaths.ServerTypes,
             [Pair(HetznerQuery.Name, name)],
-            HetznerWireMapper.ToPlanPage,
+            wire => HetznerWireMapper.ToPlanPage(wire, location),
             ct);
         return PickOne(plans, plan => plan.Name == name);
     }
@@ -147,7 +154,10 @@ internal sealed class HetznerApiClient : IHetznerApi
             server.ImageName,
             HetznerLabels.ForNewServer(server.ServiceId),
             StartAfterCreate: true,
-            userData);
+            userData,
+            server.Settings.Location,
+            server.Settings.FirewallId is { } firewall ? new[] { new HetznerFirewallWire(firewall) } : null,
+            server.Settings.NetworkId is { } network ? new[] { network } : null);
         var call = HetznerCall.Post(HetznerOperations.CreateServer, HetznerPaths.Servers, body);
         var reply = await _sender.SendAsync<HetznerCommandReplyWire>(call, ct);
         if (reply.Failure is { } failure)
@@ -194,17 +204,6 @@ internal sealed class HetznerApiClient : IHetznerApi
     }
 
     /// <inheritdoc/>
-    public async Task<HetznerResult> SetLabelsAsync(
-        long id,
-        IReadOnlyDictionary<string, string> labels,
-        CancellationToken ct)
-    {
-        var call = HetznerCall.Put(HetznerOperations.SetLabels, HetznerPaths.Server(id), new HetznerLabelsWire(labels));
-        var reply = await _sender.SendAsync<HetznerServerEnvelopeWire>(call, ct);
-        return reply.Failure is { } failure ? HetznerResult.Fail(failure) : HetznerResult.Accept();
-    }
-
-    /// <inheritdoc/>
     public Task<HetznerResult> ChangePlanAsync(long id, string planName, CancellationToken ct)
     {
         var path = HetznerPaths.ServerAction(id, HetznerPaths.ChangeType);
@@ -236,6 +235,40 @@ internal sealed class HetznerApiClient : IHetznerApi
         return reply.Failure is { } failure
             ? HetznerResult<HetznerConsole>.Fail(failure)
             : HetznerResult<HetznerConsole>.Accept(HetznerWireMapper.ToConsole(reply.Value));
+    }
+
+    /// <inheritdoc/>
+    public async Task<HetznerResult<HetznerReadings>> ReadReadingsAsync(long id, CancellationToken ct)
+    {
+        var end = _time.GetUtcNow();
+        var window = new[]
+        {
+            Pair(HetznerQuery.Type, HetznerQuery.TypeCpu),
+            Pair(HetznerQuery.Start, IsoTime(end - HetznerPolling.MetricsWindow)),
+            Pair(HetznerQuery.End, IsoTime(end)),
+        };
+        var call = HetznerCall.Get(HetznerOperations.ReadMetrics, HetznerPaths.ServerMetrics(id), window);
+        try
+        {
+            var reply = await _sender.SendAsync<HetznerMetricsReplyWire>(call, ct);
+            return HetznerResult<HetznerReadings>.Accept(
+                reply.Failure is null ? HetznerWireMapper.ToReadings(reply.Value) : HetznerReadings.FromCpu(null));
+        }
+        catch (HetznerApiException exception) when (exception.Problem == HetznerApiProblem.Unexpected)
+        {
+            // A refusal the platform words in a way the plugin does not classify (an input it cannot process for a
+            // server without metrics) means no figure, not a failed usage read; every answer that leaves the outcome
+            // unknown (a rate limit, a lock, a server error) is still thrown.
+            return HetznerResult<HetznerReadings>.Accept(HetznerReadings.FromCpu(null));
+        }
+    }
+
+    /// <summary>Writes a time the way the platform reads it in a query: ISO 8601, in UTC, to the second.</summary>
+    /// <param name="time">The time.</param>
+    /// <returns>The text.</returns>
+    private static string IsoTime(DateTimeOffset time)
+    {
+        return time.UtcDateTime.ToString("yyyy-MM-ddTHH:mm:ss'Z'", CultureInfo.InvariantCulture);
     }
 
     /// <summary>Builds one query argument.</summary>

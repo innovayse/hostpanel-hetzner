@@ -24,11 +24,11 @@ public static class HetznerOperations
     /// <summary>Creates a server.</summary>
     public const string CreateServer = "create server";
 
+    /// <summary>Reads the metrics of a server.</summary>
+    public const string ReadMetrics = "read metrics";
+
     /// <summary>Deletes a server.</summary>
     public const string DeleteServer = "delete server";
-
-    /// <summary>Replaces the labels of a server.</summary>
-    public const string SetLabels = "set labels";
 
     /// <summary>Powers a server on.</summary>
     public const string PowerOn = "power on";

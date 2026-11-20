@@ -35,16 +35,6 @@ internal sealed record HetznerCall(
         return new HetznerCall(HttpMethod.Post, operation, path, [], body);
     }
 
-    /// <summary>Describes a call that replaces something.</summary>
-    /// <param name="operation">The label of the call.</param>
-    /// <param name="path">The path below the version segment.</param>
-    /// <param name="body">The JSON body.</param>
-    /// <returns>The call.</returns>
-    public static HetznerCall Put(string operation, string path, object body)
-    {
-        return new HetznerCall(HttpMethod.Put, operation, path, [], body);
-    }
-
     /// <summary>Describes a call that deletes something.</summary>
     /// <param name="operation">The label of the call.</param>
     /// <param name="path">The path below the version segment.</param>

@@ -16,24 +16,32 @@ namespace Innovayse.Hostpanel.Plugins.HetznerCloud.Application;
 /// <c>AlreadyApplied</c> once it has settled; a server of another service, or one with no label, holds the name and the
 /// create is refused. A terminate really deletes the server, because Hetzner Cloud bills it by the hour until it is
 /// gone, and a server is only treated as gone when the platform itself answers that it does not exist. A plan change
-/// writes a resume marker label before it powers the server off and removes it after the server is back as it was, so a
-/// retry of an interrupted change finishes it.
+/// writes a resume marker in the plugin's own store before it powers the server off and removes it after the server is
+/// back as it was, so a retry of an interrupted change finishes it.
 /// </summary>
 internal sealed class HetznerLifecycleOperations
 {
     /// <summary>Structured logger; it receives only service ids.</summary>
     private readonly ILogger _logger;
 
+    /// <summary>Where the suspension of a service and the resume marker of a plan change are kept.</summary>
+    private readonly IHetznerServiceState _state;
+
     /// <summary>Initializes the operations.</summary>
     /// <param name="logger">Structured logger.</param>
-    public HetznerLifecycleOperations(ILogger logger)
+    /// <param name="state">Where the state of a service is kept.</param>
+    public HetznerLifecycleOperations(ILogger logger, IHetznerServiceState state)
     {
         _logger = logger;
+        _state = state;
     }
 
     /// <summary>Creates a server, or finds the one an earlier attempt created.</summary>
     /// <param name="api">The client of the project.</param>
     /// <param name="context">The create.</param>
+    /// <param name="settings">
+    /// The settings of the plugin, or <see langword="null"/> when a setting cannot be understood.
+    /// </param>
     /// <param name="ct">Cancellation token.</param>
     /// <returns>
     /// The server, or a refusal. The root password the platform generated is returned only by the call that created the
@@ -45,8 +53,14 @@ internal sealed class HetznerLifecycleOperations
     public async Task<ValueResult<VirtualServerInstance, PanelRefusalReason>> CreateAsync(
         IHetznerApi api,
         VirtualServerCreateContext context,
+        HetznerSettings? settings,
         CancellationToken ct)
     {
+        if (settings is null)
+        {
+            return Refused(PanelRefusalReason.Other);
+        }
+
         if (!HetznerNames.IsValid(context.Name))
         {
             return Refused(PanelRefusalReason.NameInvalid);
@@ -78,7 +92,7 @@ internal sealed class HetznerLifecycleOperations
             return Refused(HetznerServerAccess.ToRefusal(lookup));
         }
 
-        var plan = await api.FindPlanAsync(context.Plan.Name, ct);
+        var plan = await api.FindPlanAsync(context.Plan.Name, settings.Location, ct);
         if (plan.Failure is { } planFailure)
         {
             return Refused(ReasonForLookup(planFailure, PanelRefusalReason.PackageUnknown));
@@ -95,7 +109,8 @@ internal sealed class HetznerLifecycleOperations
             context.Plan.Name,
             context.ImageId,
             context.Service.ServiceId,
-            context.SshPublicKey);
+            context.SshPublicKey,
+            settings);
         var created = await api.CreateServerAsync(newServer, ct);
         if (created.Failure is { } failure)
         {
@@ -130,11 +145,16 @@ internal sealed class HetznerLifecycleOperations
         var deleted = await api.DeleteServerAsync(id, ct);
         if (deleted.Failure is { } failure)
         {
-            return failure == HetznerFailure.NotFound
-                ? PanelActionResult.AlreadyDone()
-                : PanelActionResult.Refused(HetznerServerAccess.ToRefusal(failure));
+            if (failure != HetznerFailure.NotFound)
+            {
+                return PanelActionResult.Refused(HetznerServerAccess.ToRefusal(failure));
+            }
+
+            await _state.ClearAsync(service.ServiceId, ct);
+            return PanelActionResult.AlreadyDone();
         }
 
+        await _state.ClearAsync(service.ServiceId, ct);
         _logger.LogInformation("Hetzner Cloud server of service {ServiceId} deleted.", service.ServiceId);
         return PanelActionResult.Done();
     }
@@ -157,7 +177,7 @@ internal sealed class HetznerLifecycleOperations
         }
 
         var server = loaded.Value;
-        if (server.IsSuspended)
+        if (await _state.IsSuspendedAsync(context.Service.ServiceId, ct))
         {
             return HetznerServerAccess.AccessDenied<VirtualServerRootPassword>();
         }
@@ -210,12 +230,12 @@ internal sealed class HetznerLifecycleOperations
         }
 
         var server = loaded.Value;
-        if (server.IsSuspended)
+        if (await _state.IsSuspendedAsync(context.Service.ServiceId, ct))
         {
             return HetznerServerAccess.AccessDenied();
         }
 
-        var mark = HetznerLabels.PlanChangeOf(server.Labels);
+        var mark = await _state.PlanChangeOfAsync(context.Service.ServiceId, ct);
         if (server.PlanName == context.Package.Name)
         {
             return mark == HetznerPlanChangeMark.None
@@ -223,7 +243,7 @@ internal sealed class HetznerLifecycleOperations
                 : await ResumePlanChangeAsync(api, server, mark, context.Service, ct);
         }
 
-        var plan = await api.FindPlanAsync(context.Package.Name, ct);
+        var plan = await api.FindPlanAsync(context.Package.Name, null, ct);
         if (plan.Failure is { } planFailure)
         {
             return planFailure == HetznerFailure.NotFound
@@ -242,11 +262,7 @@ internal sealed class HetznerLifecycleOperations
             mark = server.Status == HetznerServerStatus.Running
                 ? HetznerPlanChangeMark.WasRunning
                 : HetznerPlanChangeMark.WasOff;
-            var marked = await api.SetLabelsAsync(server.Id, HetznerLabels.WithPlanChange(server.Labels, mark), ct);
-            if (marked.Failure is { } notMarked)
-            {
-                return HetznerServerAccess.ActionFor(notMarked);
-            }
+            await _state.SetPlanChangeAsync(context.Service.ServiceId, mark, ct);
         }
 
         if (server.Status == HetznerServerStatus.Running)
@@ -261,7 +277,7 @@ internal sealed class HetznerLifecycleOperations
         var moved = await api.ChangePlanAsync(server.Id, context.Package.Name, ct);
         if (moved.Failure is { } notMoved)
         {
-            return await RefusedMoveAsync(api, server, mark, notMoved, ct);
+            return await RefusedMoveAsync(api, server, context.Service, mark, notMoved, ct);
         }
 
         var startServer = mark == HetznerPlanChangeMark.WasRunning;
@@ -292,7 +308,7 @@ internal sealed class HetznerLifecycleOperations
         }
 
         var server = loaded.Value;
-        if (server.IsSuspended)
+        if (await _state.IsSuspendedAsync(context.Service.ServiceId, ct))
         {
             return HetznerServerAccess.AccessDenied<VirtualServerRootPassword>();
         }
@@ -390,11 +406,12 @@ internal sealed class HetznerLifecycleOperations
     /// <summary>
     /// Answers a plan change the platform refused after the server was powered off. A clean refusal is final, so the
     /// retry would meet the same refusal and the server must not be left off: it is powered on again when the marker
-    /// says it ran before the change, and the marker is removed. If either step is itself refused, the marker stays and
-    /// that refusal is the answer, so a retry can still put the server back.
+    /// says it ran before the change, and the marker is removed. If powering it on is itself refused, the marker stays
+    /// and that refusal is the answer, so a retry can still put the server back.
     /// </summary>
     /// <param name="api">The client of the project.</param>
     /// <param name="server">The server, as it was read before the change.</param>
+    /// <param name="service">The service the marker belongs to.</param>
     /// <param name="mark">What the marker says about the state the server was in before the change.</param>
     /// <param name="refusal">Why the platform refused the move.</param>
     /// <param name="ct">Cancellation token.</param>
@@ -402,9 +419,10 @@ internal sealed class HetznerLifecycleOperations
     /// <exception cref="HetznerApiException">
     /// The platform answered something that leaves the outcome unknown.
     /// </exception>
-    private static async Task<PanelActionResult> RefusedMoveAsync(
+    private async Task<PanelActionResult> RefusedMoveAsync(
         IHetznerApi api,
         HetznerServer server,
+        PanelService service,
         HetznerPlanChangeMark mark,
         HetznerFailure refusal,
         CancellationToken ct)
@@ -418,11 +436,8 @@ internal sealed class HetznerLifecycleOperations
             }
         }
 
-        var unmarked = HetznerLabels.WithPlanChange(server.Labels, HetznerPlanChangeMark.None);
-        var cleared = await api.SetLabelsAsync(server.Id, unmarked, ct);
-        // ActionFor(refusal) is evaluated after the label write, but it only maps the refusal to a result and does no
-        // call, so the write is not affected; a failed write still wins over the refusal.
-        return HetznerServerAccess.ActionFor(cleared, HetznerServerAccess.ActionFor(refusal));
+        await _state.SetPlanChangeAsync(service.ServiceId, HetznerPlanChangeMark.None, ct);
+        return HetznerServerAccess.ActionFor(refusal);
     }
 
     /// <summary>
@@ -473,15 +488,8 @@ internal sealed class HetznerLifecycleOperations
             }
         }
 
-        var unmarked = HetznerLabels.WithPlanChange(server.Labels, HetznerPlanChangeMark.None);
-        var cleared = await api.SetLabelsAsync(server.Id, unmarked, ct);
-        if (cleared.Failure is null)
-        {
-            _logger.LogInformation(
-                "Hetzner Cloud server of service {ServiceId} moved to another plan.",
-                service.ServiceId);
-        }
-
-        return HetznerServerAccess.ActionFor(cleared, PanelActionResult.Done());
+        await _state.SetPlanChangeAsync(service.ServiceId, HetznerPlanChangeMark.None, ct);
+        _logger.LogInformation("Hetzner Cloud server of service {ServiceId} moved to another plan.", service.ServiceId);
+        return PanelActionResult.Done();
     }
 }

@@ -1,7 +1,10 @@
+using System.Globalization;
+using System.Text.Json;
 using Hostpanel.Sdk.Plugins.VirtualServers;
 using Innovayse.Hostpanel.Plugins.HetznerCloud.Domain;
 using Innovayse.Hostpanel.Plugins.HetznerCloud.Domain.Enums;
 using Innovayse.Hostpanel.Plugins.HetznerCloud.Domain.Exceptions;
+using Innovayse.Hostpanel.Plugins.HetznerCloud.Infrastructure.Configuration;
 using Innovayse.Hostpanel.Plugins.HetznerCloud.Infrastructure.Dtos;
 
 namespace Innovayse.Hostpanel.Plugins.HetznerCloud.Infrastructure;
@@ -14,6 +17,12 @@ internal static class HetznerWireMapper
 {
     /// <summary>The problem reported for a server the plugin cannot identify.</summary>
     private const string MissingServer = "the answer holds a server without an id, a name or a server type";
+
+    /// <summary>The number of members in a sample: the time and the value.</summary>
+    private const int SampleLength = 2;
+
+    /// <summary>The position of the value in a sample.</summary>
+    private const int ValueIndex = 1;
 
     /// <summary>Maps a server.</summary>
     /// <param name="wire">
@@ -51,12 +60,21 @@ internal static class HetznerWireMapper
 
     /// <summary>Maps a server type to a plan.</summary>
     /// <param name="wire">The server type.</param>
+    /// <param name="location">
+    /// The name of the location the plan must be offered in, or <see langword="null"/> for every location.
+    /// </param>
     /// <returns>
-    /// The plan, or <see langword="null"/> for a server type without a name or one the platform is withdrawing.
+    /// The plan, or <see langword="null"/> for a server type without a name, one the platform is withdrawing, or one
+    /// that has no price in the location (a server type that names no prices is not trusted to be offered anywhere).
     /// </returns>
-    public static VirtualServerPlan? ToPlan(HetznerServerTypeWire wire)
+    public static VirtualServerPlan? ToPlan(HetznerServerTypeWire wire, string? location)
     {
         if (string.IsNullOrEmpty(wire.Name) || wire.IsDeprecated)
+        {
+            return null;
+        }
+
+        if (location is not null && wire.Prices?.Any(price => price.Location == location) is not true)
         {
             return null;
         }
@@ -95,6 +113,19 @@ internal static class HetznerWireMapper
                 "the answer holds no usable console address");
     }
 
+    /// <summary>
+    /// Maps a metrics answer to the readings: the latest sample of the processor series. A sample that is not a time
+    /// and a number written as text is not read, so a figure that cannot be read is absent instead of guessed.
+    /// </summary>
+    /// <param name="wire">The answer.</param>
+    /// <returns>The readings; without a load when the answer holds no readable processor sample.</returns>
+    public static HetznerReadings ToReadings(HetznerMetricsReplyWire wire)
+    {
+        var values = wire.Metrics?.TimeSeries?.GetValueOrDefault(HetznerSeries.Cpu)?.Values;
+        var last = values is { Count: > 0 } ? SampleOf(values[^1]) : null;
+        return HetznerReadings.FromCpu(last);
+    }
+
     /// <summary>Maps a page of servers.</summary>
     /// <param name="wire">The answer.</param>
     /// <returns>The page.</returns>
@@ -107,10 +138,16 @@ internal static class HetznerWireMapper
 
     /// <summary>Maps a page of server types to plans, leaving out the ones that cannot be ordered.</summary>
     /// <param name="wire">The answer.</param>
+    /// <param name="location">
+    /// The name of the location the plans must be offered in, or <see langword="null"/> for every location.
+    /// </param>
     /// <returns>The page.</returns>
-    public static HetznerPage<VirtualServerPlan> ToPlanPage(HetznerServerTypesWire wire)
+    public static HetznerPage<VirtualServerPlan> ToPlanPage(HetznerServerTypesWire wire, string? location)
     {
-        var plans = (wire.ServerTypes ?? []).Select(ToPlan).OfType<VirtualServerPlan>().ToList();
+        var plans = (wire.ServerTypes ?? [])
+            .Select(type => ToPlan(type, location))
+            .OfType<VirtualServerPlan>()
+            .ToList();
         var pagination = wire.Meta?.Pagination;
         return new HetznerPage<VirtualServerPlan>(plans, pagination?.NextPage, pagination?.TotalEntries);
     }
@@ -123,5 +160,23 @@ internal static class HetznerWireMapper
         var images = (wire.Images ?? []).Select(ToImage).OfType<VirtualServerImage>().ToList();
         var pagination = wire.Meta?.Pagination;
         return new HetznerPage<VirtualServerImage>(images, pagination?.NextPage, pagination?.TotalEntries);
+    }
+
+    /// <summary>Reads the value of one sample, a pair of a time and the value as text.</summary>
+    /// <param name="sample">The pair.</param>
+    /// <returns>The value, or <see langword="null"/> when the pair is not a time and a number as text.</returns>
+    private static double? SampleOf(List<JsonElement> sample)
+    {
+        if (sample.Count != SampleLength || sample[ValueIndex].ValueKind != JsonValueKind.String)
+        {
+            return null;
+        }
+
+        var parsed = double.TryParse(
+            sample[ValueIndex].GetString(),
+            NumberStyles.Float,
+            CultureInfo.InvariantCulture,
+            out var value);
+        return parsed ? value : null;
     }
 }

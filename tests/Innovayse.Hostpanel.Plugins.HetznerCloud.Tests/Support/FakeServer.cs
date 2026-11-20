@@ -34,4 +34,13 @@ internal sealed class FakeServer
 
     /// <summary>Gets or sets the name of the image the server runs, or <see langword="null"/>.</summary>
     public string? Image { get; set; }
+
+    /// <summary>Gets or sets the name of the location the server was created in, or <see langword="null"/>.</summary>
+    public string? Location { get; set; }
+
+    /// <summary>Gets or sets the ids of the firewalls the server was created behind.</summary>
+    public List<long> FirewallIds { get; set; } = [];
+
+    /// <summary>Gets or sets the ids of the private networks the server was created in.</summary>
+    public List<long> NetworkIds { get; set; } = [];
 }

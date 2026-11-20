@@ -7,18 +7,12 @@ namespace Innovayse.Hostpanel.Plugins.HetznerCloud.Tests.Domain;
 /// <summary>The server record and the status words.</summary>
 public sealed class HetznerServerTests
 {
-    /// <summary>Builds a server with a status and labels.</summary>
+    /// <summary>Builds a server with a status.</summary>
     /// <param name="status">The status.</param>
-    /// <param name="suspended">Whether the suspension label is set.</param>
     /// <returns>The server.</returns>
-    private static HetznerServer Make(HetznerServerStatus status, bool suspended = false)
+    private static HetznerServer Make(HetznerServerStatus status)
     {
         Dictionary<string, string> labels = [];
-        if (suspended)
-        {
-            labels[HetznerLabels.SuspendedKey] = HetznerLabels.SuspendedValue;
-        }
-
         return new HetznerServer(1042, "web-0142", status, "cx22", labels, null, null, null, null, null, null);
     }
 
@@ -29,28 +23,22 @@ public sealed class HetznerServerTests
         Assert.Equal("1042", Make(HetznerServerStatus.Running).Reference);
     }
 
-    /// <summary>The power state follows the status, and a suspension wins over it.</summary>
+    /// <summary>The power state follows the status the platform reports.</summary>
     /// <param name="status">The status.</param>
-    /// <param name="suspended">Whether the server is suspended.</param>
     /// <param name="expected">The power state, or <see langword="null"/>.</param>
     [Theory]
-    [InlineData(HetznerServerStatus.Running, false, VirtualServerPowerState.Running)]
-    [InlineData(HetznerServerStatus.Off, false, VirtualServerPowerState.Stopped)]
-    [InlineData(HetznerServerStatus.Initializing, false, VirtualServerPowerState.Provisioning)]
-    [InlineData(HetznerServerStatus.Starting, false, VirtualServerPowerState.Provisioning)]
-    [InlineData(HetznerServerStatus.Migrating, false, VirtualServerPowerState.Provisioning)]
-    [InlineData(HetznerServerStatus.Rebuilding, false, VirtualServerPowerState.Provisioning)]
-    [InlineData(HetznerServerStatus.Stopping, false, null)]
-    [InlineData(HetznerServerStatus.Deleting, false, null)]
-    [InlineData(HetznerServerStatus.Unknown, false, null)]
-    [InlineData(HetznerServerStatus.Running, true, VirtualServerPowerState.Suspended)]
-    [InlineData(HetznerServerStatus.Off, true, VirtualServerPowerState.Suspended)]
-    public void PowerState_FollowsTheStatus(
-        HetznerServerStatus status,
-        bool suspended,
-        VirtualServerPowerState? expected)
+    [InlineData(HetznerServerStatus.Running, VirtualServerPowerState.Running)]
+    [InlineData(HetznerServerStatus.Off, VirtualServerPowerState.Stopped)]
+    [InlineData(HetznerServerStatus.Initializing, VirtualServerPowerState.Provisioning)]
+    [InlineData(HetznerServerStatus.Starting, VirtualServerPowerState.Provisioning)]
+    [InlineData(HetznerServerStatus.Migrating, VirtualServerPowerState.Provisioning)]
+    [InlineData(HetznerServerStatus.Rebuilding, VirtualServerPowerState.Provisioning)]
+    [InlineData(HetznerServerStatus.Stopping, null)]
+    [InlineData(HetznerServerStatus.Deleting, null)]
+    [InlineData(HetznerServerStatus.Unknown, null)]
+    public void PowerState_FollowsTheStatus(HetznerServerStatus status, VirtualServerPowerState? expected)
     {
-        Assert.Equal(expected, Make(status, suspended).PowerState);
+        Assert.Equal(expected, Make(status).PowerState);
     }
 
     /// <summary>A status that is not a value of the enum has no power state: asking for it throws.</summary>

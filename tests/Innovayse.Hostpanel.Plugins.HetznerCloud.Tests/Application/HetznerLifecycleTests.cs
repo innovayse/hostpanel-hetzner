@@ -12,11 +12,15 @@ namespace Innovayse.Hostpanel.Plugins.HetznerCloud.Tests.Application;
 /// <summary>Terminate, rebuild, change plan and the root password reset.</summary>
 public sealed class HetznerLifecycleTests
 {
-    /// <summary>The label key of the resume marker of a plan change.</summary>
-    private const string PlanChangeLabel = "hostpanel-plan-change";
-
     /// <summary>Gets the harness the test runs on.</summary>
     private ProviderHarness Harness { get; } = new();
+
+    /// <summary>Reads the resume marker of the plan change of the sample service.</summary>
+    /// <returns>What the marker says.</returns>
+    private Task<HetznerPlanChangeMark> MarkAsync()
+    {
+        return Harness.State.PlanChangeOfAsync(ProviderHarness.ServiceId, CancellationToken.None);
+    }
 
     /// <summary>Builds the plan change of a server.</summary>
     /// <param name="server">The server.</param>
@@ -67,6 +71,41 @@ public sealed class HetznerLifecycleTests
         Assert.Empty(Harness.Cloud.Servers);
         Assert.Equal(1, Harness.Cloud.Count(HttpMethod.Delete, $"servers/{server.Id}"));
         Assert.Equal(1, Harness.Clock.Pauses);
+    }
+
+    /// <summary>A deleted server leaves no mark of its service in the plugin store.</summary>
+    [Fact]
+    public async Task Terminate_ExistingServer_ClearsTheMarksOfTheService()
+    {
+        var server = Harness.Cloud.AddServer("web-0142");
+        await Harness.State.SetSuspendedAsync(ProviderHarness.ServiceId, true, CancellationToken.None);
+        await Harness.State.SetPlanChangeAsync(
+            ProviderHarness.ServiceId,
+            HetznerPlanChangeMark.WasRunning,
+            CancellationToken.None);
+
+        await Harness.Provider.TerminateServerAsync(
+            Terminate(ProviderHarness.Reference(server)),
+            CancellationToken.None);
+
+        Assert.False(await Harness.State.IsSuspendedAsync(ProviderHarness.ServiceId, CancellationToken.None));
+        Assert.Equal(HetznerPlanChangeMark.None, await MarkAsync());
+    }
+
+    /// <summary>A server the platform no longer holds also leaves no mark of its service behind.</summary>
+    [Fact]
+    public async Task Terminate_ServerThePlatformDoesNotHold_ClearsTheMarksOfTheService()
+    {
+        await Harness.State.SetSuspendedAsync(ProviderHarness.ServiceId, true, CancellationToken.None);
+        await Harness.State.SetPlanChangeAsync(
+            ProviderHarness.ServiceId,
+            HetznerPlanChangeMark.WasOff,
+            CancellationToken.None);
+
+        await Harness.Provider.TerminateServerAsync(Terminate("424242"), CancellationToken.None);
+
+        Assert.False(await Harness.State.IsSuspendedAsync(ProviderHarness.ServiceId, CancellationToken.None));
+        Assert.Equal(HetznerPlanChangeMark.None, await MarkAsync());
     }
 
     /// <summary>A server the platform answers is gone, with its own not found answer, is already terminated.</summary>
@@ -227,33 +266,36 @@ public sealed class HetznerLifecycleTests
         var requests = Harness.Cloud.Requests;
         var changeType = requests.Single(request => request.Path.EndsWith("/change_type", StringComparison.Ordinal));
         Assert.Contains("\"upgrade_disk\":true", changeType.Body, StringComparison.Ordinal);
-        Assert.DoesNotContain(PlanChangeLabel, server.Labels.Keys);
+        Assert.Equal(HetznerPlanChangeMark.None, await MarkAsync());
     }
 
     /// <summary>
     /// A plan change writes the resume marker before it powers the server off, and removes it only after the server is
-    /// powered on again, so an interruption at any step leaves the marker behind.
+    /// powered on again, so an interruption at any step leaves the marker behind. Nothing is written on the server.
     /// </summary>
     [Fact]
     public async Task ChangePlan_RunningServer_WritesTheMarkerFirstAndRemovesItLast()
     {
         var server = Harness.Cloud.AddServer("web-0142");
+        var markedWhenPoweredOff = HetznerPlanChangeMark.None;
+        Harness.Cloud.Override = request =>
+        {
+            if (request.Path.EndsWith("/poweroff", StringComparison.Ordinal))
+            {
+                markedWhenPoweredOff = Harness.PlanChangeMarkNow();
+            }
+
+            return null;
+        };
 
         await Harness.Provider.ChangePlanAsync(ChangeTo(server, "cx32"), CancellationToken.None);
 
         var changes = Harness.Cloud.Requests.Where(request => request.Method != HttpMethod.Get).ToList();
         var steps = changes.Select(request => request.Method.Method + " " + request.Path.Split('/')[^1]).ToArray();
-        Assert.Equal(
-            [
-                $"PUT {server.Id}",
-                "POST poweroff",
-                "POST change_type",
-                "POST poweron",
-                $"PUT {server.Id}",
-            ],
-            steps);
-        Assert.Contains($"\"{PlanChangeLabel}\":\"was-running\"", changes[0].Body, StringComparison.Ordinal);
-        Assert.DoesNotContain(PlanChangeLabel, changes[^1].Body, StringComparison.Ordinal);
+        Assert.Equal(["POST poweroff", "POST change_type", "POST poweron"], steps);
+        Assert.Equal(HetznerPlanChangeMark.WasRunning, markedWhenPoweredOff);
+        Assert.Equal(HetznerPlanChangeMark.None, await MarkAsync());
+        Assert.Equal(["hostpanel-service"], server.Labels.Keys.ToArray());
     }
 
     /// <summary>
@@ -271,14 +313,14 @@ public sealed class HetznerLifecycleTests
 
         Assert.Equal("off", server.Status);
         Assert.Equal("cx22", server.TypeName);
-        Assert.Equal("was-running", server.Labels[PlanChangeLabel]);
+        Assert.Equal(HetznerPlanChangeMark.WasRunning, await MarkAsync());
 
         var retry = await Harness.Provider.ChangePlanAsync(ChangeTo(server, "cx32"), CancellationToken.None);
 
         Assert.Equal(PanelOperationOutcome.Succeeded, retry.Outcome);
         Assert.Equal("cx32", server.TypeName);
         Assert.Equal("running", server.Status);
-        Assert.DoesNotContain(PlanChangeLabel, server.Labels.Keys);
+        Assert.Equal(HetznerPlanChangeMark.None, await MarkAsync());
         Assert.Equal(1, Harness.Cloud.Count(HttpMethod.Post, $"servers/{server.Id}/actions/poweroff"));
         Assert.Equal(1, Harness.Cloud.Count(HttpMethod.Post, $"servers/{server.Id}/actions/poweron"));
     }
@@ -298,13 +340,13 @@ public sealed class HetznerLifecycleTests
 
         Assert.Equal("off", server.Status);
         Assert.Equal("cx32", server.TypeName);
-        Assert.Equal("was-running", server.Labels[PlanChangeLabel]);
+        Assert.Equal(HetznerPlanChangeMark.WasRunning, await MarkAsync());
 
         var retry = await Harness.Provider.ChangePlanAsync(ChangeTo(server, "cx32"), CancellationToken.None);
 
         Assert.Equal(PanelOperationOutcome.Succeeded, retry.Outcome);
         Assert.Equal("running", server.Status);
-        Assert.DoesNotContain(PlanChangeLabel, server.Labels.Keys);
+        Assert.Equal(HetznerPlanChangeMark.None, await MarkAsync());
         Assert.Equal(1, Harness.Cloud.Count(HttpMethod.Post, $"servers/{server.Id}/actions/change_type"));
     }
 
@@ -319,11 +361,9 @@ public sealed class HetznerLifecycleTests
         Assert.Equal(PanelOperationOutcome.Succeeded, result.Outcome);
         Assert.Equal("cx32", server.TypeName);
         Assert.Equal("off", server.Status);
-        Assert.DoesNotContain(PlanChangeLabel, server.Labels.Keys);
+        Assert.Equal(HetznerPlanChangeMark.None, await MarkAsync());
         Assert.Equal(0, Harness.Cloud.Count(HttpMethod.Post, $"servers/{server.Id}/actions/poweroff"));
         Assert.Equal(0, Harness.Cloud.Count(HttpMethod.Post, $"servers/{server.Id}/actions/poweron"));
-        var marker = Harness.Cloud.Requests.First(request => request.Method == HttpMethod.Put);
-        Assert.Contains($"\"{PlanChangeLabel}\":\"was-off\"", marker.Body, StringComparison.Ordinal);
     }
 
     /// <summary>
@@ -339,14 +379,14 @@ public sealed class HetznerLifecycleTests
         await Assert.ThrowsAsync<HetznerApiException>(
             () => Harness.Provider.ChangePlanAsync(ChangeTo(server, "cx32"), CancellationToken.None));
 
-        Assert.Equal("was-off", server.Labels[PlanChangeLabel]);
+        Assert.Equal(HetznerPlanChangeMark.WasOff, await MarkAsync());
 
         var retry = await Harness.Provider.ChangePlanAsync(ChangeTo(server, "cx32"), CancellationToken.None);
 
         Assert.Equal(PanelOperationOutcome.Succeeded, retry.Outcome);
         Assert.Equal("cx32", server.TypeName);
         Assert.Equal("off", server.Status);
-        Assert.DoesNotContain(PlanChangeLabel, server.Labels.Keys);
+        Assert.Equal(HetznerPlanChangeMark.None, await MarkAsync());
         Assert.Equal(0, Harness.Cloud.Count(HttpMethod.Post, $"servers/{server.Id}/actions/poweron"));
     }
 
@@ -365,14 +405,14 @@ public sealed class HetznerLifecycleTests
 
         Assert.Equal("running", server.Status);
         Assert.Equal("cx22", server.TypeName);
-        Assert.Equal("was-running", server.Labels[PlanChangeLabel]);
+        Assert.Equal(HetznerPlanChangeMark.WasRunning, await MarkAsync());
 
         var retry = await Harness.Provider.ChangePlanAsync(ChangeTo(server, "cx32"), CancellationToken.None);
 
         Assert.Equal(PanelOperationOutcome.Succeeded, retry.Outcome);
         Assert.Equal("cx32", server.TypeName);
         Assert.Equal("running", server.Status);
-        Assert.DoesNotContain(PlanChangeLabel, server.Labels.Keys);
+        Assert.Equal(HetznerPlanChangeMark.None, await MarkAsync());
         Assert.Equal(2, Harness.Cloud.Count(HttpMethod.Post, $"servers/{server.Id}/actions/poweroff"));
         Assert.Equal(1, Harness.Cloud.Count(HttpMethod.Post, $"servers/{server.Id}/actions/poweron"));
     }
@@ -385,7 +425,10 @@ public sealed class HetznerLifecycleTests
     public async Task ChangePlan_OffServerWithTheMarkerAndNoPowerOff_IsMovedAndStaysOff()
     {
         var server = Harness.Cloud.AddServer("web-0142", "off");
-        server.Labels[PlanChangeLabel] = "was-off";
+        await Harness.State.SetPlanChangeAsync(
+            ProviderHarness.ServiceId,
+            HetznerPlanChangeMark.WasOff,
+            CancellationToken.None);
         FailOnce("poweroff");
 
         var result = await Harness.Provider.ChangePlanAsync(ChangeTo(server, "cx32"), CancellationToken.None);
@@ -393,7 +436,7 @@ public sealed class HetznerLifecycleTests
         Assert.Equal(PanelOperationOutcome.Succeeded, result.Outcome);
         Assert.Equal("cx32", server.TypeName);
         Assert.Equal("off", server.Status);
-        Assert.DoesNotContain(PlanChangeLabel, server.Labels.Keys);
+        Assert.Equal(HetznerPlanChangeMark.None, await MarkAsync());
         Assert.Equal(0, Harness.Cloud.Count(HttpMethod.Post, $"servers/{server.Id}/actions/poweroff"));
         Assert.Equal(0, Harness.Cloud.Count(HttpMethod.Post, $"servers/{server.Id}/actions/poweron"));
     }
@@ -422,7 +465,7 @@ public sealed class HetznerLifecycleTests
         Assert.Equal(PanelRefusalReason.Other, result.Reason);
         Assert.Equal("cx22", server.TypeName);
         Assert.Equal(startStatus, server.Status);
-        Assert.DoesNotContain(PlanChangeLabel, server.Labels.Keys);
+        Assert.Equal(HetznerPlanChangeMark.None, await MarkAsync());
         Assert.Equal(powerOns, Harness.Cloud.Count(HttpMethod.Post, $"servers/{server.Id}/actions/poweron"));
     }
 

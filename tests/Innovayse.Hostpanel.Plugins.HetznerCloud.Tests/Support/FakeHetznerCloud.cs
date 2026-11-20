@@ -61,6 +61,12 @@ internal sealed class FakeHetznerCloud : HttpMessageHandler
     /// </summary>
     public Func<RecordedRequest, HttpResponseMessage?>? Override { get; set; }
 
+    /// <summary>
+    /// Gets the processor samples the fake reports, as the text the platform writes; empty means a series without
+    /// samples.
+    /// </summary>
+    public List<string> CpuSamples { get; } = ["12.5", "30.256"];
+
     /// <summary>Gets or sets the token the fake accepts.</summary>
     public string AcceptedToken { get; set; } = Token;
 
@@ -193,6 +199,43 @@ internal sealed class FakeHetznerCloud : HttpMessageHandler
         };
     }
 
+    /// <summary>Tells the locations a server type is offered in.</summary>
+    /// <param name="name">The server type name.</param>
+    /// <returns>The location names: the large type is offered in one location only, the rest in two.</returns>
+    private static string[] LocationsOf(string name)
+    {
+        return name == "cx42" ? ["hel1"] : ["fsn1", "nbg1"];
+    }
+
+    /// <summary>Answers a metrics request with the processor samples the test set.</summary>
+    /// <param name="server">The server.</param>
+    /// <param name="request">The request, which names the kind of metric and the window.</param>
+    /// <returns>The answer, or an invalid input answer for a kind or a window the fake does not take.</returns>
+    private HttpResponseMessage ReadMetrics(FakeServer server, RecordedRequest request)
+    {
+        var valid = request.Query.GetValueOrDefault("type") == "cpu"
+            && request.Query.ContainsKey("start")
+            && request.Query.ContainsKey("end");
+        if (!valid)
+        {
+            return Error(HttpStatusCode.UnprocessableEntity, "invalid_input");
+        }
+
+        var values = CpuSamples
+            .Select((sample, index) => new object[] { 1_700_000_000 + (index * 60), sample })
+            .ToList();
+        var series = new Dictionary<string, object?>
+        {
+            ["cpu"] = new Dictionary<string, object?> { ["values"] = values },
+        };
+        return Json(
+            HttpStatusCode.OK,
+            new Dictionary<string, object?>
+            {
+                ["metrics"] = new Dictionary<string, object?> { ["time_series"] = series },
+            });
+    }
+
     /// <summary>Describes a server type.</summary>
     /// <param name="name">The name.</param>
     /// <returns>The description as the API gives it.</returns>
@@ -211,6 +254,9 @@ internal sealed class FakeHetznerCloud : HttpMessageHandler
             ["memory"] = memory,
             ["disk"] = DiskOf(name),
             ["deprecation"] = null,
+            ["prices"] = LocationsOf(name)
+                .Select(location => new Dictionary<string, object?> { ["location"] = location })
+                .ToList(),
         };
     }
 
@@ -344,7 +390,7 @@ internal sealed class FakeHetznerCloud : HttpMessageHandler
             ("GET", ["servers", var id]) => WithServer(
                 id,
                 server => Json(HttpStatusCode.OK, new Dictionary<string, object?> { ["server"] = ServerJson(server) })),
-            ("PUT", ["servers", var id]) => WithServer(id, server => SetLabels(server, request)),
+            ("GET", ["servers", var id, "metrics"]) => WithServer(id, server => ReadMetrics(server, request)),
             ("DELETE", ["servers", var id]) => WithServer(id, DeleteServer),
             ("POST", ["servers", var id, "actions", var action]) => WithServer(
                 id, server => RunAction(server, action, request)),
@@ -441,6 +487,13 @@ internal sealed class FakeHetznerCloud : HttpMessageHandler
         var server = AddServer(name, "running", null, root.GetProperty("server_type").GetString() ?? string.Empty);
         server.Image = root.GetProperty("image").GetString();
         server.UserData = root.TryGetProperty("user_data", out var userData) ? userData.GetString() : null;
+        server.Location = root.TryGetProperty("location", out var location) ? location.GetString() : null;
+        server.FirewallIds = root.TryGetProperty("firewalls", out var firewalls)
+            ? firewalls.EnumerateArray().Select(entry => entry.GetProperty("firewall").GetInt64()).ToList()
+            : [];
+        server.NetworkIds = root.TryGetProperty("networks", out var networks)
+            ? networks.EnumerateArray().Select(entry => entry.GetInt64()).ToList()
+            : [];
         foreach (var label in root.GetProperty("labels").EnumerateObject())
         {
             server.Labels[label.Name] = label.Value.GetString() ?? string.Empty;
@@ -455,18 +508,6 @@ internal sealed class FakeHetznerCloud : HttpMessageHandler
                 ["next_actions"] = new List<Dictionary<string, object?>> { NewAction() },
                 ["root_password"] = GeneratedPassword,
             });
-    }
-
-    /// <summary>Replaces the labels of a server.</summary>
-    /// <param name="server">The server.</param>
-    /// <param name="request">The request.</param>
-    /// <returns>The answer.</returns>
-    private static HttpResponseMessage SetLabels(FakeServer server, RecordedRequest request)
-    {
-        using var body = JsonDocument.Parse(request.Body);
-        var labels = body.RootElement.GetProperty("labels").EnumerateObject();
-        server.Labels = labels.ToDictionary(label => label.Name, label => label.Value.GetString() ?? string.Empty);
-        return Json(HttpStatusCode.OK, new Dictionary<string, object?> { ["server"] = ServerJson(server) });
     }
 
     /// <summary>Deletes a server.</summary>

@@ -70,15 +70,13 @@ public sealed class HetznerApiClientTests
     [Fact]
     public async Task Changes_AreSentAsJsonBodies()
     {
-        var server = Cloud.AddServer("web-0142");
+        var server = Cloud.AddServer("web-0142", "off");
 
-        var labels = new Dictionary<string, string> { ["a"] = "b" };
-        await Client().SetLabelsAsync(server.Id, labels, CancellationToken.None);
+        await Client().ChangePlanAsync(server.Id, "cx32", CancellationToken.None);
 
-        var request = Cloud.Requests.Single();
-        Assert.Equal(HttpMethod.Put, request.Method);
+        var request = Cloud.Requests.First(candidate => candidate.Method == HttpMethod.Post);
         Assert.Equal(string.Empty, request.RawQuery);
-        Assert.Equal("""{"labels":{"a":"b"}}""", request.Body);
+        Assert.Equal("""{"server_type":"cx32","upgrade_disk":true}""", request.Body);
     }
 
     /// <summary>

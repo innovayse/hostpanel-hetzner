@@ -19,23 +19,31 @@ internal sealed class HetznerReadOperations
     /// <summary>The clock the usage figures are stamped with.</summary>
     private readonly TimeProvider _time;
 
+    /// <summary>Where the suspension of a service is kept.</summary>
+    private readonly IHetznerServiceState _state;
+
     /// <summary>Initializes the operations.</summary>
     /// <param name="time">The clock the usage figures are stamped with.</param>
-    public HetznerReadOperations(TimeProvider time)
+    /// <param name="state">Where the suspension of a service is kept.</param>
+    public HetznerReadOperations(TimeProvider time, IHetznerServiceState state)
     {
         _time = time;
+        _state = state;
     }
 
     /// <summary>
-    /// Reads the figures the platform reports for a server: the power state, the memory and disk the plan gives, and
-    /// the outgoing traffic of the current period with the amount the plan includes. The platform reports no memory or
-    /// disk in use and the processor load comes from a separate metrics call the plugin does not make, so those figures
-    /// are absent.
+    /// Reads the figures of a server: the power state, the memory and disk the plan gives, the outgoing traffic of the
+    /// current period with the amount the plan includes, and, for a running server that is not suspended, the processor
+    /// load of its metrics. The platform reports no memory or disk in use, so those figures are absent. A server whose
+    /// metrics hold no figure, or a token that may not read them, leaves the load out; that is not a refusal.
     /// </summary>
     /// <param name="api">The client of the project.</param>
     /// <param name="service">The service and its server.</param>
     /// <param name="ct">Cancellation token.</param>
     /// <returns>The figures, or <c>NotFound</c>.</returns>
+    /// <exception cref="HetznerApiException">
+    /// The platform answered something that leaves the outcome unknown.
+    /// </exception>
     public async Task<ValueResult<VirtualServerUsage, PanelRefusalReason>> UsageAsync(
         IHetznerApi api,
         PanelService service,
@@ -48,9 +56,17 @@ internal sealed class HetznerReadOperations
         }
 
         var server = loaded.Value;
+        var suspended = await _state.IsSuspendedAsync(service.ServiceId, ct);
+        var readings = new HetznerReadings((double?)null);
+        if (!suspended && server.Status == HetznerServerStatus.Running)
+        {
+            var read = await api.ReadReadingsAsync(server.Id, ct);
+            readings = read.Failure is null ? read.Value : readings;
+        }
+
         var usage = new VirtualServerUsage(
-            server.PowerState,
-            null,
+            suspended ? VirtualServerPowerState.Suspended : server.PowerState,
+            readings.CpuPercent,
             null,
             server.MemoryBytes,
             null,
@@ -80,7 +96,7 @@ internal sealed class HetznerReadOperations
         }
 
         var server = loaded.Value;
-        if (server.IsSuspended)
+        if (await _state.IsSuspendedAsync(service.ServiceId, ct))
         {
             return HetznerServerAccess.AccessDenied<VirtualServerConsole>();
         }
@@ -115,13 +131,17 @@ internal sealed class HetznerReadOperations
 
     /// <summary>Lists the plans.</summary>
     /// <param name="api">The client of the project.</param>
+    /// <param name="location">
+    /// The name of the location the plans must be offered in, or <see langword="null"/> for every location.
+    /// </param>
     /// <param name="ct">Cancellation token.</param>
     /// <returns>Every plan once, or a refusal.</returns>
     public async Task<ValueResult<IReadOnlyList<VirtualServerPlan>, PanelRefusalReason>> ListPlansAsync(
         IHetznerApi api,
+        string? location,
         CancellationToken ct)
     {
-        var plans = await api.ListPlansAsync(ct);
+        var plans = await api.ListPlansAsync(location, ct);
         if (plans.Failure is { } failure)
         {
             return ValueResult<IReadOnlyList<VirtualServerPlan>, PanelRefusalReason>.Refused(
@@ -154,14 +174,17 @@ internal sealed class HetznerReadOperations
             return PanelAccountListResult.Refused(HetznerServerAccess.ToRefusal(failure));
         }
 
-        var accounts = listed.Value.Items
-            .Select(server => new PanelAccount(
+        var accounts = new List<PanelAccount>();
+        foreach (var server in listed.Value.Items)
+        {
+            accounts.Add(new PanelAccount(
                 server.Reference,
                 server.Name,
-                server.IsSuspended ? PanelAccountStatus.Suspended : PanelAccountStatus.Active,
+                await IsSuspendedAsync(server, ct) ? PanelAccountStatus.Suspended : PanelAccountStatus.Active,
                 server.PlanName,
-                null))
-            .ToList();
+                null));
+        }
+
         return PanelAccountListResult.Page(accounts, listed.Value.NextPage?.ToString(CultureInfo.InvariantCulture));
     }
 
@@ -210,6 +233,19 @@ internal sealed class HetznerReadOperations
 
         var parsed = int.TryParse(cursor, NumberStyles.None, CultureInfo.InvariantCulture, out page);
         return parsed && page >= HetznerPaging.FirstPage;
+    }
+
+    /// <summary>
+    /// Tells whether the host suspended the service a server was created for. A server no service of this plugin
+    /// created (it carries no service label) is never suspended.
+    /// </summary>
+    /// <param name="server">The server.</param>
+    /// <param name="ct">Cancellation token.</param>
+    /// <returns><see langword="true"/> when the service of the server is suspended.</returns>
+    private async Task<bool> IsSuspendedAsync(HetznerServer server, CancellationToken ct)
+    {
+        return HetznerLabels.ServiceIdOf(server.Labels) is { } serviceId
+            && await _state.IsSuspendedAsync(serviceId, ct);
     }
 
     /// <summary>

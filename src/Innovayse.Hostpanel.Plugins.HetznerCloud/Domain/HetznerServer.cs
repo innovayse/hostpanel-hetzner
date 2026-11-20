@@ -4,7 +4,10 @@ using Innovayse.Hostpanel.Plugins.HetznerCloud.Domain.Enums;
 
 namespace Innovayse.Hostpanel.Plugins.HetznerCloud.Domain;
 
-/// <summary>A server of Hetzner Cloud as far as the plugin needs to know it.</summary>
+/// <summary>
+/// A server of Hetzner Cloud as far as the plugin needs to know it. Whether the host suspended it is not a fact of the
+/// platform: the plugin keeps that in its own store (see <c>IHetznerServiceState</c>).
+/// </summary>
 /// <param name="Id">The platform's numeric id of the server; its decimal text is the provisioning reference.</param>
 /// <param name="Name">The server name, unique in the project.</param>
 /// <param name="Status">The status the platform reports.</param>
@@ -40,22 +43,15 @@ public sealed record HetznerServer(
     /// <summary>Gets the provisioning reference of the server: its id as decimal text.</summary>
     public string Reference => Id.ToString(CultureInfo.InvariantCulture);
 
-    /// <summary>Gets a value indicating whether the host suspended the server.</summary>
-    public bool IsSuspended => HetznerLabels.IsSuspended(Labels);
-
     /// <summary>
-    /// Gets the power state the host shows: suspended wins over the platform's status; a status in between has none.
+    /// Gets the power state the platform reports; a status in between has none. A suspension is not part of it: the
+    /// plugin keeps that in its own store.
     /// </summary>
     /// <exception cref="InvalidOperationException">The status is not a value of the enum.</exception>
     public VirtualServerPowerState? PowerState
     {
         get
         {
-            if (IsSuspended)
-            {
-                return VirtualServerPowerState.Suspended;
-            }
-
             return Status switch
             {
                 HetznerServerStatus.Running => VirtualServerPowerState.Running,

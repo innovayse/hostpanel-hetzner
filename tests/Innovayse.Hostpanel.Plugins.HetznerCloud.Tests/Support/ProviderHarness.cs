@@ -1,7 +1,10 @@
 using System.Globalization;
 using Hostpanel.Sdk.Plugins.Provisioning;
+using Hostpanel.Sdk.Plugins.Store;
 using Hostpanel.Sdk.Plugins.VirtualServers;
 using Innovayse.Hostpanel.Plugins.HetznerCloud.Application;
+using Innovayse.Hostpanel.Plugins.HetznerCloud.Domain.Enums;
+using Innovayse.Hostpanel.Plugins.HetznerCloud.Infrastructure;
 using Microsoft.Extensions.Configuration;
 
 namespace Innovayse.Hostpanel.Plugins.HetznerCloud.Tests.Support;
@@ -28,18 +31,30 @@ internal sealed class ProviderHarness
     /// </summary>
     public const string Host = "api.hetzner.cloud";
 
+    /// <summary>The id of the service every sample context is for.</summary>
+    public const int ServiceId = 42;
+
     /// <summary>Initializes the harness with an empty project.</summary>
-    public ProviderHarness()
+    /// <param name="settings">The settings by key, such as <c>location</c>, or <see langword="null"/> for none.</param>
+    public ProviderHarness(IReadOnlyDictionary<string, string?>? settings = null)
     {
         Cloud = new FakeHetznerCloud();
+        Store = new InMemoryPluginStore();
+        State = new HetznerServiceState(Store);
         Transport = new FakePanelTransport(Cloud);
         Log = new RecordingLogger<HetznerCloudProvisioningProvider>();
         Clock = new TestClock(Now);
-        Provider = new HetznerCloudProvisioningProvider(new ConfigurationBuilder().Build(), Log, Transport, Clock);
+        Provider = new HetznerCloudProvisioningProvider(Settings(settings), Log, Transport, Store, Clock);
     }
 
     /// <summary>Gets the fake Hetzner Cloud.</summary>
     public FakeHetznerCloud Cloud { get; }
+
+    /// <summary>Gets the plugin store the provider keeps its state in.</summary>
+    public InMemoryPluginStore Store { get; }
+
+    /// <summary>Gets the state of the services as the provider reads it, over <see cref="Store"/>.</summary>
+    public HetznerServiceState State { get; }
 
     /// <summary>Gets the fake transport.</summary>
     public FakePanelTransport Transport { get; }
@@ -52,6 +67,29 @@ internal sealed class ProviderHarness
 
     /// <summary>Gets the provider under test.</summary>
     public HetznerCloudProvisioningProvider Provider { get; }
+
+    /// <summary>
+    /// Reads the resume marker of the plan change of the sample service without awaiting, for a fake of the platform
+    /// that must answer synchronously while the provider is in the middle of a call. The in memory store completes
+    /// every call synchronously, so the wait never blocks.
+    /// </summary>
+    /// <returns>What the marker says.</returns>
+    public HetznerPlanChangeMark PlanChangeMarkNow()
+    {
+        return State.PlanChangeOfAsync(ServiceId, CancellationToken.None).GetAwaiter().GetResult();
+    }
+
+    /// <summary>Builds the configuration the host composes for the plugin.</summary>
+    /// <param name="settings">The settings by key, or <see langword="null"/> for none.</param>
+    /// <returns>The configuration.</returns>
+    public static IConfiguration Settings(IReadOnlyDictionary<string, string?>? settings)
+    {
+        var values = (settings ?? new Dictionary<string, string?>())
+            .ToDictionary(
+                setting => $"integration:{HetznerCloudProvisioningProvider.PluginId}:{setting.Key}",
+                setting => setting.Value);
+        return new ConfigurationBuilder().AddInMemoryCollection(values).Build();
+    }
 
     /// <summary>Builds the saved server of the fake, reached over HTTPS on the default port.</summary>
     /// <param name="token">The token to use; the fake accepts <see cref="FakeHetznerCloud.Token"/>.</param>
@@ -81,7 +119,7 @@ internal sealed class ProviderHarness
     /// <returns>The service.</returns>
     public static PanelService Service(string? reference)
     {
-        return new PanelService(42, reference);
+        return new PanelService(ServiceId, reference);
     }
 
     /// <summary>Builds the context of an operation on one server.</summary>

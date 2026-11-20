@@ -2,9 +2,9 @@
   "manifestVersion": 2,
   "id": "hetzner-cloud",
   "name": "Hetzner Cloud",
-  "version": "1.0.1",
+  "version": "1.1.0",
   "author": "Innovayse",
-  "description": "Virtual servers on Hetzner Cloud: create, start, stop, reboot, suspend, unsuspend, terminate, rebuild, change plan, reset the root password, console, usage, plan and image lists and server listing.",
+  "description": "Virtual servers on Hetzner Cloud: create, start, stop, reboot, suspend, unsuspend, terminate, rebuild, change plan, reset the root password, console, usage, plan and image lists and server listing. Optional location, firewall and private network for new servers.",
   "type": "Provisioning",
   "category": "Hosting / Provisioning",
   "color": "#d50c2d",
@@ -25,5 +25,29 @@
   ],
   "serverModules": [
     "hetzner-cloud"
+  ],
+  "settings": [
+    {
+      "key": "location",
+      "label": "Location",
+      "type": "text",
+      "required": false,
+      "description": "The name of the location new servers are created in, for example fsn1, nbg1 or hel1. Empty lets Hetzner Cloud choose. The plan list only holds the server types offered there.",
+      "placeholder": "fsn1"
+    },
+    {
+      "key": "firewallId",
+      "label": "Firewall id",
+      "type": "number",
+      "required": false,
+      "description": "The id of a firewall every new server is put behind. Empty means no firewall."
+    },
+    {
+      "key": "networkId",
+      "label": "Private network id",
+      "type": "number",
+      "required": false,
+      "description": "The id of a private network every new server is attached to. Empty means none."
+    }
   ]
 }

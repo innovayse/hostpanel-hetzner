@@ -118,7 +118,22 @@ public sealed class ReleaseMetadataTests
     }
 
     /// <summary>
-    /// The manifest declares the version 1.0.1 being released, and the changelog has a section for it, long enough for
+    /// The project file declares the same version as the manifest, so the assembly and the package never disagree.
+    /// </summary>
+    [Fact]
+    public void Project_DeclaresTheVersionOfTheManifest()
+    {
+        using var manifest = RepositoryFiles.ReadManifest();
+        var project = File.ReadAllText(RepositoryFiles.ProjectPath("Innovayse.Hostpanel.Plugins.HetznerCloud.csproj"));
+
+        var declared = Regex.Match(project, "<Version>([^<]+)</Version>", RegexOptions.CultureInvariant);
+
+        Assert.True(declared.Success, "The project file declares no <Version>.");
+        Assert.Equal(Text(manifest, "version"), declared.Groups[1].Value);
+    }
+
+    /// <summary>
+    /// The version the manifest declares is a strict version, and the changelog has a section for it, long enough for
     /// the marketplace to accept it as release notes.
     /// </summary>
     [Fact]
@@ -127,8 +142,10 @@ public sealed class ReleaseMetadataTests
         using var manifest = RepositoryFiles.ReadManifest();
         var lines = ReadChangelogLines();
 
-        Assert.Equal("1.0.1", Text(manifest, "version"));
-        var heading = "## [1.0.1]";
+        var version = Text(manifest, "version");
+        Assert.NotNull(version);
+        Assert.Matches(StrictVersion, version!);
+        var heading = "## [" + version + "]";
         var start = Array.FindIndex(lines, line => line.StartsWith(heading, StringComparison.Ordinal));
         Assert.True(start >= 0, "CHANGELOG.md has no section '" + heading + "'.");
 

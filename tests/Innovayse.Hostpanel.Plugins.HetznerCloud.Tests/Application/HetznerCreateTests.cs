@@ -2,6 +2,7 @@ using System.Net;
 using System.Text.Json;
 using Hostpanel.Sdk.Plugins.Enums;
 using Innovayse.Hostpanel.Plugins.HetznerCloud.Domain.Exceptions;
+using Innovayse.Hostpanel.Plugins.HetznerCloud.Infrastructure.Configuration;
 using Innovayse.Hostpanel.Plugins.HetznerCloud.Tests.Support;
 
 namespace Innovayse.Hostpanel.Plugins.HetznerCloud.Tests.Application;
@@ -241,5 +242,78 @@ public sealed class HetznerCreateTests
         Assert.Equal(
             Innovayse.Hostpanel.Plugins.HetznerCloud.Infrastructure.Configuration.HetznerPolling.MaxAttempts,
             Harness.Clock.Pauses);
+    }
+
+    /// <summary>
+    /// With nothing saved, the create names no location, no firewall and no network, so the platform chooses and the
+    /// body is as it always was.
+    /// </summary>
+    [Fact]
+    public async Task Create_NoSettings_LeavesLocationFirewallAndNetworkOutOfTheBody()
+    {
+        await Harness.Provider.CreateServerAsync(ProviderHarness.Create(), CancellationToken.None);
+
+        var order = Harness.Cloud.Requests.Single(request => request.Method == HttpMethod.Post);
+        using var body = JsonDocument.Parse(order.Body);
+        Assert.False(body.RootElement.TryGetProperty("location", out _));
+        Assert.False(body.RootElement.TryGetProperty("firewalls", out _));
+        Assert.False(body.RootElement.TryGetProperty("networks", out _));
+    }
+
+    /// <summary>The saved location, firewall and private network reach the platform on a create.</summary>
+    [Fact]
+    public async Task Create_SavedSettings_AreSent()
+    {
+        var harness = new ProviderHarness(
+            new Dictionary<string, string?>
+            {
+                [HetznerConfigKeys.Location] = "nbg1",
+                [HetznerConfigKeys.FirewallId] = "4711",
+                [HetznerConfigKeys.NetworkId] = "9001",
+            });
+
+        await harness.Provider.CreateServerAsync(ProviderHarness.Create(), CancellationToken.None);
+
+        var server = harness.Cloud.Find("web-0142")!;
+        Assert.Equal("nbg1", server.Location);
+        Assert.Equal([4711L], server.FirewallIds);
+        Assert.Equal([9001L], server.NetworkIds);
+    }
+
+    /// <summary>
+    /// A setting that cannot be understood refuses the create and sends nothing, so a half understood configuration
+    /// never creates a server that bills.
+    /// </summary>
+    /// <param name="key">The key of the setting.</param>
+    /// <param name="value">The value that cannot be read.</param>
+    [Theory]
+    [InlineData("location", "Falkenstein 1")]
+    [InlineData("location", "fsn1&x=1")]
+    [InlineData("firewallId", "abc")]
+    [InlineData("firewallId", "0")]
+    [InlineData("firewallId", "-4")]
+    [InlineData("networkId", "1.5")]
+    public async Task Create_UnusableSetting_IsRefusedWithoutARequest(string key, string value)
+    {
+        var harness = new ProviderHarness(new Dictionary<string, string?> { [key] = value });
+
+        var result = await harness.Provider.CreateServerAsync(ProviderHarness.Create(), CancellationToken.None);
+
+        Assert.Equal(PanelRefusalReason.Other, result.Reason);
+        Assert.Empty(harness.Cloud.Requests);
+    }
+
+    /// <summary>A plan the saved location does not offer is refused as an unknown plan, and nothing is made.</summary>
+    [Fact]
+    public async Task Create_PlanNotOfferedInTheLocation_IsRefusedAsUnknown()
+    {
+        var harness = new ProviderHarness(new Dictionary<string, string?> { [HetznerConfigKeys.Location] = "fsn1" });
+
+        var result = await harness.Provider.CreateServerAsync(
+            ProviderHarness.Create(plan: "cx42"),
+            CancellationToken.None);
+
+        Assert.Equal(PanelRefusalReason.PackageUnknown, result.Reason);
+        Assert.Empty(harness.Cloud.Servers);
     }
 }

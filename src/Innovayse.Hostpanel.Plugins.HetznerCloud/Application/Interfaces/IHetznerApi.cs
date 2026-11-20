@@ -31,15 +31,21 @@ public interface IHetznerApi
     Task<HetznerResult<HetznerPage<HetznerServer>>> ListServersAsync(int page, CancellationToken ct);
 
     /// <summary>Lists the plans (server types) that can be ordered, every plan once.</summary>
+    /// <param name="location">
+    /// The name of the location the plans must be offered in, or <see langword="null"/> for every location.
+    /// </param>
     /// <param name="ct">Cancellation token.</param>
     /// <returns>The plans.</returns>
-    Task<HetznerResult<IReadOnlyList<VirtualServerPlan>>> ListPlansAsync(CancellationToken ct);
+    Task<HetznerResult<IReadOnlyList<VirtualServerPlan>>> ListPlansAsync(string? location, CancellationToken ct);
 
     /// <summary>Finds a plan by its name.</summary>
     /// <param name="name">The plan name.</param>
+    /// <param name="location">
+    /// The name of the location the plan must be offered in, or <see langword="null"/> for every location.
+    /// </param>
     /// <param name="ct">Cancellation token.</param>
     /// <returns>The plan, or <c>NotFound</c> when there is no such plan to order.</returns>
-    Task<HetznerResult<VirtualServerPlan>> FindPlanAsync(string name, CancellationToken ct);
+    Task<HetznerResult<VirtualServerPlan>> FindPlanAsync(string name, string? location, CancellationToken ct);
 
     /// <summary>Lists the system images a server can be created or rebuilt from, every image once.</summary>
     /// <param name="ct">Cancellation token.</param>
@@ -84,13 +90,6 @@ public interface IHetznerApi
     /// <returns>Success, or the refusal; <c>NotFound</c> when the project holds no such server.</returns>
     Task<HetznerResult> DeleteServerAsync(long id, CancellationToken ct);
 
-    /// <summary>Replaces all labels of a server.</summary>
-    /// <param name="id">The platform's id of the server.</param>
-    /// <param name="labels">Every label the server is to carry afterwards.</param>
-    /// <param name="ct">Cancellation token.</param>
-    /// <returns>Success, or the refusal.</returns>
-    Task<HetznerResult> SetLabelsAsync(long id, IReadOnlyDictionary<string, string> labels, CancellationToken ct);
-
     /// <summary>Moves a powered off server to another plan, upgrading its disk, and waits for it.</summary>
     /// <param name="id">The platform's id of the server.</param>
     /// <param name="planName">The name of the plan.</param>
@@ -116,4 +115,13 @@ public interface IHetznerApi
     /// <param name="ct">Cancellation token.</param>
     /// <returns>The console address, a secret, or the refusal.</returns>
     Task<HetznerResult<HetznerConsole>> RequestConsoleAsync(long id, CancellationToken ct);
+
+    /// <summary>
+    /// Reads what the metrics of a server reported over the last few minutes. A platform that has no figure for the
+    /// server, or a token that may not read metrics, gives readings with no figures.
+    /// </summary>
+    /// <param name="id">The platform's id of the server.</param>
+    /// <param name="ct">Cancellation token.</param>
+    /// <returns>The readings; a figure the platform did not report is <see langword="null"/>.</returns>
+    Task<HetznerResult<HetznerReadings>> ReadReadingsAsync(long id, CancellationToken ct);
 }

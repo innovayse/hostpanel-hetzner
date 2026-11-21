@@ -39,8 +39,14 @@ internal sealed class FakeHetznerCloud : HttpMessageHandler
     /// <summary>The id the next action gets.</summary>
     private long _nextActionId = 5000;
 
+    /// <summary>The id the next snapshot gets.</summary>
+    private long _nextSnapshotId = 7000;
+
     /// <summary>Gets the servers by id.</summary>
     public Dictionary<long, FakeServer> Servers { get; } = [];
+
+    /// <summary>Gets the snapshot images by id.</summary>
+    public Dictionary<long, FakeSnapshot> Snapshots { get; } = [];
 
     /// <summary>Gets every request, in order.</summary>
     public List<RecordedRequest> Requests { get; } = [];
@@ -93,6 +99,23 @@ internal sealed class FakeHetznerCloud : HttpMessageHandler
 
         Servers[server.Id] = server;
         return server;
+    }
+
+    /// <summary>Adds a snapshot image of a service.</summary>
+    /// <param name="description">The description, which is the name the host chose.</param>
+    /// <param name="serviceId">The service label, or <see langword="null"/> for none.</param>
+    /// <param name="status">The status word.</param>
+    /// <returns>The snapshot.</returns>
+    public FakeSnapshot AddSnapshot(string description, int? serviceId = 42, string status = "available")
+    {
+        var snapshot = new FakeSnapshot { Id = _nextSnapshotId++, Description = description, Status = status };
+        if (serviceId is { } id)
+        {
+            snapshot.Labels["hostpanel-service"] = id.ToString(System.Globalization.CultureInfo.InvariantCulture);
+        }
+
+        Snapshots[snapshot.Id] = snapshot;
+        return snapshot;
     }
 
     /// <summary>Finds a server by name.</summary>
@@ -281,6 +304,7 @@ internal sealed class FakeHetznerCloud : HttpMessageHandler
             ["primary_disk_size"] = server.DiskGigabytes,
             ["outgoing_traffic"] = 1_000_000L,
             ["included_traffic"] = 21_990_232_555_520L,
+            ["backup_window"] = server.BackupsEnabled ? "22-02" : null,
         };
     }
 
@@ -397,6 +421,7 @@ internal sealed class FakeHetznerCloud : HttpMessageHandler
             ("GET", ["actions", var id]) => ReadAction(id),
             ("GET", ["server_types"]) => ListTypes(request),
             ("GET", ["images"]) => ListImages(request),
+            ("DELETE", ["images", var id]) => DeleteImage(id),
             _ => Error(HttpStatusCode.NotFound, "not_found"),
         };
     }
@@ -443,8 +468,13 @@ internal sealed class FakeHetznerCloud : HttpMessageHandler
     /// </summary>
     /// <param name="request">The request.</param>
     /// <returns>The answer.</returns>
-    private static HttpResponseMessage ListImages(RecordedRequest request)
+    private HttpResponseMessage ListImages(RecordedRequest request)
     {
+        if (request.Query.GetValueOrDefault("type") == "snapshot")
+        {
+            return ListSnapshots(request);
+        }
+
         var all = new List<Dictionary<string, object?>>
         {
             Image("ubuntu-24.04", "Ubuntu 24.04", null),
@@ -453,6 +483,59 @@ internal sealed class FakeHetznerCloud : HttpMessageHandler
             Image("ubuntu-18.04", "Ubuntu 18.04", "2023-06-01T00:00:00+00:00"),
         };
         return Page("images", ByName(all, request), request.Query);
+    }
+
+    /// <summary>Lists the snapshot images, narrowed by the label selector of the request when it has one.</summary>
+    /// <param name="request">The request.</param>
+    /// <returns>The answer.</returns>
+    private HttpResponseMessage ListSnapshots(RecordedRequest request)
+    {
+        var selector = request.Query.GetValueOrDefault("label_selector")?.Split('=', 2);
+        var all = Snapshots.Values
+            .OrderBy(snapshot => snapshot.Id)
+            .Where(snapshot => selector is not { Length: 2 }
+                || (snapshot.Labels.TryGetValue(selector[0], out var value) && value == selector[1]))
+            .Select(SnapshotJson)
+            .ToList();
+        return Page("images", all, request.Query);
+    }
+
+    /// <summary>Deletes a snapshot image; the answer has no body, as the platform's has none.</summary>
+    /// <param name="id">The id as text.</param>
+    /// <returns>The answer.</returns>
+    private HttpResponseMessage DeleteImage(string id)
+    {
+        if (!long.TryParse(id, out var number) || !Snapshots.TryGetValue(number, out var snapshot))
+        {
+            return Error(HttpStatusCode.NotFound, "not_found");
+        }
+
+        if (snapshot.DeleteProtected)
+        {
+            return Error(HttpStatusCode.Forbidden, "protected");
+        }
+
+        Snapshots.Remove(number);
+        return new HttpResponseMessage(HttpStatusCode.NoContent);
+    }
+
+    /// <summary>Describes a snapshot image.</summary>
+    /// <param name="snapshot">The snapshot.</param>
+    /// <returns>The description as the API gives it.</returns>
+    private static Dictionary<string, object?> SnapshotJson(FakeSnapshot snapshot)
+    {
+        return new Dictionary<string, object?>
+        {
+            ["id"] = snapshot.Id,
+            ["type"] = "snapshot",
+            ["status"] = snapshot.Status,
+            ["name"] = null,
+            ["description"] = snapshot.Description,
+            ["image_size"] = snapshot.Status == "creating" ? null : snapshot.SizeGigabytes,
+            ["created"] = "2026-11-10T08:00:00+00:00",
+            ["labels"] = snapshot.Labels,
+            ["deprecated"] = null,
+        };
     }
 
     /// <summary>Describes an image.</summary>
@@ -574,6 +657,25 @@ internal sealed class FakeHetznerCloud : HttpMessageHandler
                 }
 
                 server.DiskGigabytes = Math.Max(server.DiskGigabytes, DiskOf(server.TypeName));
+                break;
+            case "create_image":
+                using (var image = JsonDocument.Parse(request.Body))
+                {
+                    var made = AddSnapshot(
+                        image.RootElement.GetProperty("description").GetString() ?? string.Empty,
+                        null,
+                        "creating");
+                    foreach (var label in image.RootElement.GetProperty("labels").EnumerateObject())
+                    {
+                        made.Labels[label.Name] = label.Value.GetString() ?? string.Empty;
+                    }
+
+                    reply["image"] = SnapshotJson(made);
+                }
+
+                break;
+            case "enable_backup":
+                server.BackupsEnabled = true;
                 break;
             case "request_console":
                 reply["wss_url"] = ConsoleAddress;

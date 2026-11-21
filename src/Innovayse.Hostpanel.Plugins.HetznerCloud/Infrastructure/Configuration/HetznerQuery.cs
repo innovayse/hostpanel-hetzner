@@ -26,6 +26,12 @@ public static class HetznerQuery
     /// <summary>The kind of image the plugin installs: the operating system images the platform maintains.</summary>
     public const string TypeSystem = "system";
 
+    /// <summary>The kind of image of a snapshot of a server.</summary>
+    public const string TypeSnapshot = "snapshot";
+
+    /// <summary>The filter on the labels of a resource.</summary>
+    public const string LabelSelector = "label_selector";
+
     /// <summary>The kind of metric the plugin reads: the processor load.</summary>
     public const string TypeCpu = "cpu";
 

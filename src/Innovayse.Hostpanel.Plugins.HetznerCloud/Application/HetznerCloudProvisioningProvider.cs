@@ -16,7 +16,8 @@ namespace Innovayse.Hostpanel.Plugins.HetznerCloud.Application;
 
 /// <summary>
 /// Hetzner Cloud as a Hostpanel virtual server plugin (<see cref="IVirtualServerPlugin"/>, with the server listing of
-/// <see cref="IVirtualServerListPlugin"/>). One instance serves every Hetzner Cloud project: each call carries its
+/// <see cref="IVirtualServerListPlugin"/> and the snapshots of <see cref="IVirtualServerSnapshotPlugin"/>). One
+/// instance serves every Hetzner Cloud project: each call carries its
 /// server record, whose API token is the project token, and the plugin keeps no state in memory between calls; what
 /// it must remember about a service (suspended, a plan change under way) is in its own store. The provisioning
 /// reference of a virtual server is its Hetzner id. A create is keyed on the server name the host chose and stored
@@ -31,7 +32,8 @@ namespace Innovayse.Hostpanel.Plugins.HetznerCloud.Application;
 /// logged. The plugin talks to the Hetzner Cloud API host only; a saved server that names another host or port is not
 /// called.
 /// </remarks>
-public sealed class HetznerCloudProvisioningProvider : ProvisioningProviderBase, IVirtualServerListPlugin
+public sealed class HetznerCloudProvisioningProvider
+    : ProvisioningProviderBase, IVirtualServerListPlugin, IVirtualServerSnapshotPlugin
 {
     /// <summary>The plugin id as declared in plugin.json.</summary>
     public const string PluginId = "hetzner-cloud";
@@ -50,6 +52,9 @@ public sealed class HetznerCloudProvisioningProvider : ProvisioningProviderBase,
 
     /// <summary>Usage, console, catalogues, listing and connection test.</summary>
     private readonly HetznerReadOperations _reads;
+
+    /// <summary>List, create, restore and delete of snapshots.</summary>
+    private readonly HetznerSnapshotOperations _snapshots;
 
     /// <summary>Initializes the provider; called by the plugin activator through its one public constructor.</summary>
     /// <param name="configuration">
@@ -91,6 +96,7 @@ public sealed class HetznerCloudProvisioningProvider : ProvisioningProviderBase,
         _power = new HetznerPowerOperations(logger, state);
         _lifecycle = new HetznerLifecycleOperations(logger, state);
         _reads = new HetznerReadOperations(time, state);
+        _snapshots = new HetznerSnapshotOperations(logger, state);
     }
 
     /// <inheritdoc/>
@@ -98,10 +104,11 @@ public sealed class HetznerCloudProvisioningProvider : ProvisioningProviderBase,
         VirtualServerCreateContext context,
         CancellationToken ct)
     {
+        var settings = ReadSettings()?.WithOptions(context.ProductOptions);
         return OnProjectAsync(
             context.Server,
             HetznerServerAccess.AccessDenied<VirtualServerInstance>(),
-            api => _lifecycle.CreateAsync(api, context, ReadSettings(), ct));
+            api => _lifecycle.CreateAsync(api, context, settings, ct));
     }
 
     /// <inheritdoc/>
@@ -251,6 +258,46 @@ public sealed class HetznerCloudProvisioningProvider : ProvisioningProviderBase,
             context.Server,
             PanelAccountListResult.Refused(HetznerServerAccess.ToRefusal(HetznerFailure.AccessDenied)),
             api => _reads.ListServersAsync(api, context.Cursor, ct));
+    }
+
+    /// <inheritdoc/>
+    public Task<ValueResult<IReadOnlyList<VirtualServerRestorePoint>, PanelRefusalReason>> ListSnapshotsAsync(
+        PanelAccountContext context,
+        CancellationToken ct)
+    {
+        return OnProjectAsync(
+            context.Server,
+            HetznerServerAccess.AccessDenied<IReadOnlyList<VirtualServerRestorePoint>>(),
+            api => _snapshots.ListAsync(api, context.Service, ct));
+    }
+
+    /// <inheritdoc/>
+    public Task<PanelActionResult> CreateSnapshotAsync(
+        VirtualServerRestorePointCreateContext context,
+        CancellationToken ct)
+    {
+        return OnProjectAsync(
+            context.Server,
+            HetznerServerAccess.AccessDenied(),
+            api => _snapshots.CreateAsync(api, context, ct));
+    }
+
+    /// <inheritdoc/>
+    public Task<PanelActionResult> RestoreSnapshotAsync(VirtualServerRestorePointContext context, CancellationToken ct)
+    {
+        return OnProjectAsync(
+            context.Server,
+            HetznerServerAccess.AccessDenied(),
+            api => _snapshots.RestoreAsync(api, context, ct));
+    }
+
+    /// <inheritdoc/>
+    public Task<PanelActionResult> DeleteSnapshotAsync(VirtualServerRestorePointContext context, CancellationToken ct)
+    {
+        return OnProjectAsync(
+            context.Server,
+            HetznerServerAccess.AccessDenied(),
+            api => _snapshots.DeleteAsync(api, context, ct));
     }
 
     /// <summary>Reads the settings the operator saved for the plugin.</summary>

@@ -17,6 +17,12 @@ public sealed record HetznerConsole(string Url)
     /// <summary>The scheme of the console address Hetzner Cloud issues.</summary>
     public const string Scheme = "wss";
 
+    /// <summary>The minutes the address of a console works for, as the platform documents it.</summary>
+    public const int LifetimeMinutes = 1;
+
+    /// <summary>Gets how long the address of a console works for, counted from the moment it was issued.</summary>
+    public static readonly TimeSpan Lifetime = TimeSpan.FromMinutes(LifetimeMinutes);
+
     /// <summary>The name of the fragment member that carries the VNC password.</summary>
     public const string PasswordMember = "password";
 

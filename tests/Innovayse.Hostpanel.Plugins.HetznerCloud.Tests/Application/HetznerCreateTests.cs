@@ -1,6 +1,8 @@
 using System.Net;
 using System.Text.Json;
 using Hostpanel.Sdk.Plugins.Enums;
+using Innovayse.Hostpanel.Plugins.HetznerCloud.Domain;
+using Innovayse.Hostpanel.Plugins.HetznerCloud.Domain.Enums;
 using Innovayse.Hostpanel.Plugins.HetznerCloud.Domain.Exceptions;
 using Innovayse.Hostpanel.Plugins.HetznerCloud.Infrastructure.Configuration;
 using Innovayse.Hostpanel.Plugins.HetznerCloud.Tests.Support;
@@ -58,6 +60,7 @@ public sealed class HetznerCreateTests
             ProviderHarness.Reference(earlier),
             result.Value!.ProvisioningRef);
         Assert.Null(result.Value.GeneratedPassword);
+        Assert.True(result.Value.PasswordUnknown);
         Assert.Equal(0, Harness.Cloud.Count(HttpMethod.Post, "servers"));
     }
 
@@ -315,5 +318,115 @@ public sealed class HetznerCreateTests
 
         Assert.Equal(PanelRefusalReason.PackageUnknown, result.Reason);
         Assert.Empty(harness.Cloud.Servers);
+    }
+
+    /// <summary>The product options win over the plugin wide settings on a create.</summary>
+    [Fact]
+    public async Task Create_ProductOptions_WinOverTheSettings()
+    {
+        var harness = new ProviderHarness(new Dictionary<string, string?> { [HetznerConfigKeys.Location] = "fsn1" });
+        var options = new Dictionary<string, string>
+        {
+            [HetznerOptionKeys.Location] = "nbg1",
+            [HetznerOptionKeys.NetworkId] = "9002",
+        };
+
+        await harness.Provider.CreateServerAsync(ProviderHarness.Create(options: options), CancellationToken.None);
+
+        var server = harness.Cloud.Find("web-0142")!;
+        Assert.Equal("nbg1", server.Location);
+        Assert.Equal([9002L], server.NetworkIds);
+        Assert.False(server.BackupsEnabled);
+    }
+
+    /// <summary>A product option that cannot be understood refuses the create and sends nothing.</summary>
+    [Fact]
+    public async Task Create_UnusableProductOption_IsRefusedWithoutARequest()
+    {
+        var options = new Dictionary<string, string> { [HetznerOptionKeys.Backups] = "maybe" };
+
+        var result = await Harness.Provider.CreateServerAsync(
+            ProviderHarness.Create(options: options),
+            CancellationToken.None);
+
+        Assert.Equal(PanelRefusalReason.Other, result.Reason);
+        Assert.Empty(Harness.Cloud.Requests);
+    }
+
+    /// <summary>A product that asks for backups gets them switched on once the server exists.</summary>
+    [Fact]
+    public async Task Create_WithBackups_SwitchesTheBackupOnOnce()
+    {
+        var options = new Dictionary<string, string> { [HetznerOptionKeys.Backups] = "true" };
+
+        var result = await Harness.Provider.CreateServerAsync(
+            ProviderHarness.Create(options: options),
+            CancellationToken.None);
+
+        var server = Harness.Cloud.Find("web-0142")!;
+        Assert.Equal(PanelOperationOutcome.Succeeded, result.Outcome);
+        Assert.True(server.BackupsEnabled);
+        Assert.Equal(1, Harness.Cloud.Count(HttpMethod.Post, $"servers/{server.Id}/actions/enable_backup"));
+    }
+
+    /// <summary>A product without backups never touches the backup of the server.</summary>
+    [Fact]
+    public async Task Create_WithoutBackups_NeverSwitchesTheBackupOn()
+    {
+        var options = new Dictionary<string, string> { [HetznerOptionKeys.Backups] = "false" };
+
+        await Harness.Provider.CreateServerAsync(ProviderHarness.Create(options: options), CancellationToken.None);
+
+        Assert.DoesNotContain(
+            Harness.Cloud.Requests,
+            request => request.Path.EndsWith("/enable_backup", StringComparison.Ordinal));
+    }
+
+    /// <summary>
+    /// A repeated create finds a server whose backup was never switched on and switches it on, and a repeat after that
+    /// does not call the platform again.
+    /// </summary>
+    [Fact]
+    public async Task Create_RepeatedWithBackups_SwitchesTheBackupOnOnlyWhenItIsOff()
+    {
+        var earlier = Harness.Cloud.AddServer("web-0142", serviceId: 42);
+        var options = new Dictionary<string, string> { [HetznerOptionKeys.Backups] = "true" };
+
+        var first = await Harness.Provider.CreateServerAsync(
+            ProviderHarness.Create(options: options),
+            CancellationToken.None);
+        var second = await Harness.Provider.CreateServerAsync(
+            ProviderHarness.Create(options: options),
+            CancellationToken.None);
+
+        Assert.Equal(PanelOperationOutcome.AlreadyApplied, first.Outcome);
+        Assert.Equal(PanelOperationOutcome.AlreadyApplied, second.Outcome);
+        Assert.True(earlier.BackupsEnabled);
+        Assert.Equal(1, Harness.Cloud.Count(HttpMethod.Post, $"servers/{earlier.Id}/actions/enable_backup"));
+    }
+
+    /// <summary>
+    /// A refused backup is never a final answer, which would leave a billed server with no service: the create throws
+    /// so the host repeats it, and the repeat finds the server and switches the backup on.
+    /// </summary>
+    [Fact]
+    public async Task Create_BackupRefused_ThrowsAndTheRepeatSwitchesTheBackupOn()
+    {
+        Harness.Cloud.Override = request => request.Path.EndsWith("/enable_backup", StringComparison.Ordinal)
+            ? FakeHetznerCloud.Error(HttpStatusCode.Forbidden, "forbidden")
+            : null;
+        var options = new Dictionary<string, string> { [HetznerOptionKeys.Backups] = "true" };
+
+        var thrown = await Assert.ThrowsAsync<HetznerApiException>(
+            () => Harness.Provider.CreateServerAsync(ProviderHarness.Create(options: options), CancellationToken.None));
+
+        Assert.Equal(HetznerApiProblem.ActionFailed, thrown.Problem);
+        Harness.Cloud.Override = null;
+        var repeat = await Harness.Provider.CreateServerAsync(
+            ProviderHarness.Create(options: options),
+            CancellationToken.None);
+
+        Assert.Equal(PanelOperationOutcome.AlreadyApplied, repeat.Outcome);
+        Assert.Equal(1, Harness.Cloud.Count(HttpMethod.Post, "servers"));
     }
 }

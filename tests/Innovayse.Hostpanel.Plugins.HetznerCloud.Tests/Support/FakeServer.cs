@@ -38,6 +38,9 @@ internal sealed class FakeServer
     /// <summary>Gets or sets the name of the location the server was created in, or <see langword="null"/>.</summary>
     public string? Location { get; set; }
 
+    /// <summary>Gets or sets a value indicating whether the automatic daily backup is switched on.</summary>
+    public bool BackupsEnabled { get; set; }
+
     /// <summary>Gets or sets the ids of the firewalls the server was created behind.</summary>
     public List<long> FirewallIds { get; set; } = [];
 

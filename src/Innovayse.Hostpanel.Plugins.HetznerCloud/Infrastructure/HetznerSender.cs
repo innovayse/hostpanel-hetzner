@@ -64,10 +64,43 @@ internal sealed class HetznerSender
     /// <param name="ct">Cancellation token.</param>
     /// <returns>The answer, or a clear, final refusal.</returns>
     /// <exception cref="HetznerApiException">
-    /// The platform answered something that leaves the outcome unknown.
+    /// The platform answered something that leaves the outcome unknown, or the answer is not the expected JSON.
     /// </exception>
     public async Task<HetznerResult<TWire>> SendAsync<TWire>(HetznerCall call, CancellationToken ct)
         where TWire : class
+    {
+        var answer = await ExchangeAsync(call, ct);
+        return answer.Failure is { } failure
+            ? HetznerResult<TWire>.Fail(failure)
+            : HetznerResult<TWire>.Accept(Read<TWire>(call, answer.Value.Status, answer.Value.Text));
+    }
+
+    /// <summary>
+    /// Sends a call whose success answers no body, such as the delete of an image, and reads nothing of the answer.
+    /// </summary>
+    /// <param name="call">The call.</param>
+    /// <param name="ct">Cancellation token.</param>
+    /// <returns>Success, or a clear, final refusal.</returns>
+    /// <exception cref="HetznerApiException">
+    /// The platform answered something that leaves the outcome unknown.
+    /// </exception>
+    public async Task<HetznerResult> SendWithoutAnswerAsync(HetznerCall call, CancellationToken ct)
+    {
+        var answer = await ExchangeAsync(call, ct);
+        return answer.Failure is { } failure ? HetznerResult.Fail(failure) : HetznerResult.Accept();
+    }
+
+    /// <summary>
+    /// Sends a call and reads the status and the text of its answer, deciding every error answer from its HTTP status
+    /// and its short code alone.
+    /// </summary>
+    /// <param name="call">The call.</param>
+    /// <param name="ct">Cancellation token.</param>
+    /// <returns>The status and text of a success, or a clear, final refusal.</returns>
+    /// <exception cref="HetznerApiException">
+    /// The platform answered something that leaves the outcome unknown.
+    /// </exception>
+    private async Task<HetznerResult<HetznerAnswer>> ExchangeAsync(HetznerCall call, CancellationToken ct)
     {
         using var message = new HttpRequestMessage(call.Method, _endpoint.Resolve(call.Path, call.Query));
         message.Headers.Authorization = _endpoint.Authorization();
@@ -113,14 +146,14 @@ internal sealed class HetznerSender
 
         if (succeeded)
         {
-            return HetznerResult<TWire>.Accept(Read<TWire>(call, status, text));
+            return HetznerResult<HetznerAnswer>.Accept(new HetznerAnswer(status, text));
         }
 
         var code = ReadErrorCode(text);
         if (HetznerErrors.Classify(status, code) is { } failure)
         {
             _logger.LogWarning("Hetzner Cloud {Operation} was refused (HTTP {Status}).", call.Operation, status);
-            return HetznerResult<TWire>.Fail(failure);
+            return HetznerResult<HetznerAnswer>.Fail(failure);
         }
 
         var known = HetznerErrors.SafeCode(code);

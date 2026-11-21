@@ -55,7 +55,8 @@ internal static class HetznerWireMapper
             HetznerSizes.ToBytes(serverType.Memory),
             HetznerSizes.ToBytes(wire.PrimaryDiskSize ?? serverType.Disk),
             wire.OutgoingTraffic,
-            wire.IncludedTraffic);
+            wire.IncludedTraffic,
+            !string.IsNullOrEmpty(wire.BackupWindow));
     }
 
     /// <summary>Maps a server type to a plan.</summary>
@@ -99,6 +100,32 @@ internal static class HetznerWireMapper
 
         var display = string.IsNullOrWhiteSpace(wire.Description) ? wire.Name : wire.Description;
         return new VirtualServerImage(wire.Name, display);
+    }
+
+    /// <summary>Maps a snapshot.</summary>
+    /// <param name="wire">The image.</param>
+    /// <returns>
+    /// The snapshot, or <see langword="null"/> for an image without an id or a description: the plugin always gives a
+    /// snapshot it makes a description, so such an image is not one of its own.
+    /// </returns>
+    public static HetznerSnapshot? ToSnapshot(HetznerImageWire wire)
+    {
+        if (wire.Id <= 0 || string.IsNullOrWhiteSpace(wire.Description))
+        {
+            return null;
+        }
+
+        var created = DateTimeOffset.TryParse(
+            wire.Created,
+            CultureInfo.InvariantCulture,
+            DateTimeStyles.RoundtripKind,
+            out var time);
+        return new HetznerSnapshot(
+            wire.Id,
+            wire.Description,
+            HetznerImageStatuses.Parse(wire.Status),
+            created ? time : null,
+            HetznerSizes.ToBytes(wire.ImageSize));
     }
 
     /// <summary>Maps the answer of a console request.</summary>
@@ -160,6 +187,16 @@ internal static class HetznerWireMapper
         var images = (wire.Images ?? []).Select(ToImage).OfType<VirtualServerImage>().ToList();
         var pagination = wire.Meta?.Pagination;
         return new HetznerPage<VirtualServerImage>(images, pagination?.NextPage, pagination?.TotalEntries);
+    }
+
+    /// <summary>Maps a page of snapshots, leaving out the images that are not the plugin's own.</summary>
+    /// <param name="wire">The answer.</param>
+    /// <returns>The page.</returns>
+    public static HetznerPage<HetznerSnapshot> ToSnapshotPage(HetznerImagesWire wire)
+    {
+        var snapshots = (wire.Images ?? []).Select(ToSnapshot).OfType<HetznerSnapshot>().ToList();
+        var pagination = wire.Meta?.Pagination;
+        return new HetznerPage<HetznerSnapshot>(snapshots, pagination?.NextPage, pagination?.TotalEntries);
     }
 
     /// <summary>Reads the value of one sample, a pair of a time and the value as text.</summary>

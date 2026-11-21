@@ -43,6 +43,12 @@ public static class HetznerPaths
     /// <summary>The action that opens a console session.</summary>
     public const string RequestConsole = "request_console";
 
+    /// <summary>The action that makes an image of a server.</summary>
+    public const string CreateImage = "create_image";
+
+    /// <summary>The action that switches the automatic daily backup on.</summary>
+    public const string EnableBackup = "enable_backup";
+
     /// <summary>The collection of actions.</summary>
     private const string Actions = "actions";
 
@@ -52,6 +58,14 @@ public static class HetznerPaths
     public static string Server(long id)
     {
         return $"{Servers}/{id.ToString(CultureInfo.InvariantCulture)}";
+    }
+
+    /// <summary>Builds the path of one image.</summary>
+    /// <param name="id">The platform's id of the image.</param>
+    /// <returns>The path.</returns>
+    public static string Image(long id)
+    {
+        return $"{Images}/{id.ToString(CultureInfo.InvariantCulture)}";
     }
 
     /// <summary>Builds the path of the metrics of one server.</summary>

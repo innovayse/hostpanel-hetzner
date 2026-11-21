@@ -7,9 +7,9 @@ public sealed class HetznerLabelsTests
 {
     /// <summary>The label of a new server names the service, and only that service owns the server.</summary>
     [Fact]
-    public void ForNewServer_NamesTheService()
+    public void ForService_NamesTheService()
     {
-        var labels = HetznerLabels.ForNewServer(42);
+        var labels = HetznerLabels.ForService(42);
 
         Assert.Equal("hostpanel-service", HetznerLabels.ServiceKey);
         Assert.Equal("42", labels[HetznerLabels.ServiceKey]);

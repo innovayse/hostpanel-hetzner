@@ -152,7 +152,7 @@ internal sealed class HetznerApiClient : IHetznerApi
             server.Name,
             server.PlanName,
             server.ImageName,
-            HetznerLabels.ForNewServer(server.ServiceId),
+            HetznerLabels.ForService(server.ServiceId),
             StartAfterCreate: true,
             userData,
             server.Settings.Location,
@@ -224,6 +224,47 @@ internal sealed class HetznerApiClient : IHetznerApi
     {
         var path = HetznerPaths.ServerAction(id, HetznerPaths.ResetPassword);
         return RunForPasswordAsync(HetznerCall.Post(HetznerOperations.ResetPassword, path, null), ct);
+    }
+
+    /// <inheritdoc/>
+    public Task<HetznerResult<IReadOnlyList<HetznerSnapshot>>> ListSnapshotsAsync(int serviceId, CancellationToken ct)
+    {
+        var selector = $"{HetznerLabels.ServiceKey}={serviceId.ToString(CultureInfo.InvariantCulture)}";
+        return ReadAllAsync<HetznerImagesWire, HetznerSnapshot>(
+            HetznerOperations.ListSnapshots,
+            HetznerPaths.Images,
+            [Pair(HetznerQuery.Type, HetznerQuery.TypeSnapshot), Pair(HetznerQuery.LabelSelector, selector)],
+            HetznerWireMapper.ToSnapshotPage,
+            ct);
+    }
+
+    /// <inheritdoc/>
+    public async Task<HetznerResult> CreateSnapshotAsync(
+        long serverId,
+        string name,
+        int serviceId,
+        CancellationToken ct)
+    {
+        var path = HetznerPaths.ServerAction(serverId, HetznerPaths.CreateImage);
+        var body = new HetznerCreateImageWire(HetznerQuery.TypeSnapshot, name, HetznerLabels.ForService(serviceId));
+        var reply = await _sender.SendAsync<HetznerCommandReplyWire>(
+            HetznerCall.Post(HetznerOperations.CreateSnapshot, path, body),
+            ct);
+        return reply.Failure is { } failure ? HetznerResult.Fail(failure) : HetznerResult.Accept();
+    }
+
+    /// <inheritdoc/>
+    public Task<HetznerResult> DeleteSnapshotAsync(long imageId, CancellationToken ct)
+    {
+        var call = HetznerCall.Delete(HetznerOperations.DeleteSnapshot, HetznerPaths.Image(imageId));
+        return _sender.SendWithoutAnswerAsync(call, ct);
+    }
+
+    /// <inheritdoc/>
+    public Task<HetznerResult> EnableBackupAsync(long id, CancellationToken ct)
+    {
+        var path = HetznerPaths.ServerAction(id, HetznerPaths.EnableBackup);
+        return RunAsync(HetznerCall.Post(HetznerOperations.EnableBackup, path, null), ct);
     }
 
     /// <inheritdoc/>

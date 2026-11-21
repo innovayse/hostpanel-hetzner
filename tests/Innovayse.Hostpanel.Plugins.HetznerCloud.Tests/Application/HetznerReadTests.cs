@@ -3,6 +3,7 @@ using Hostpanel.Sdk.Plugins.Enums;
 using Hostpanel.Sdk.Plugins.Provisioning;
 using Hostpanel.Sdk.Plugins.VirtualServers;
 using Innovayse.Hostpanel.Plugins.HetznerCloud.Application;
+using Innovayse.Hostpanel.Plugins.HetznerCloud.Domain;
 using Innovayse.Hostpanel.Plugins.HetznerCloud.Domain.Exceptions;
 using Innovayse.Hostpanel.Plugins.HetznerCloud.Infrastructure.Configuration;
 using Innovayse.Hostpanel.Plugins.HetznerCloud.Tests.Support;
@@ -63,7 +64,7 @@ public sealed class HetznerReadTests
         Assert.Equal(
             $"{FakeHetznerCloud.ConsoleAddress}#password={FakeHetznerCloud.ConsolePassword}",
             result.Value!.Url);
-        Assert.Null(result.Value.ExpiresAt);
+        Assert.Equal(ProviderHarness.Now + HetznerConsole.Lifetime, result.Value.ExpiresAt);
     }
 
     /// <summary>

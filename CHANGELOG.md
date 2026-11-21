@@ -6,6 +6,44 @@ All notable changes to this plugin are documented here. The format follows
 
 ## [Unreleased]
 
+## [1.2.0] - 2026-11-21
+
+### Added
+
+- Snapshots of a server (capability `virtualServerSnapshots`). A snapshot is an image made with
+  `POST /servers/{id}/actions/create_image`, with the name the host chose as its description and the label
+  `hostpanel-service=<service id>`. The list is `GET /images` narrowed by type and by that label, so the plugin keeps no
+  record of its own. A request is answered `Pending` once it is sent and while the image is being made, then
+  `AlreadyApplied`, so a repeat never makes a second image. A project at its limit is `LimitReached`. A restore rebuilds
+  the server from the image of the service with the same id, erases the disk, and only for a snapshot that is ready.
+  A delete removes only an image that carries the label of the service, and an image of another service or one that is
+  gone is `AlreadyApplied`. Snapshots outlive the server and are billed by the gigabyte until they are deleted.
+- The console is declared (capability `virtualServerConsole`) and its answer now says when the address stops working:
+  the platform documents it as valid for one minute.
+- Product options (`VirtualServerCreateContext.ProductOptions`): `location`, `firewallId`, `networkId` and `backups`
+  (`true` or `false`). An option of the product wins over the plugin setting of the same name, and the setting stays the
+  default. An option that cannot be understood refuses the create with `Other` and sends nothing. The backup is switched
+  on with `POST /servers/{id}/actions/enable_backup` once the server exists, because the create call has no member for
+  it, and a repeated create switches it on when the earlier attempt did not get that far. A refused backup makes the
+  create throw, so the host repeats it, instead of ending in a final refusal that leaves a billed server with no
+  service. The paid backup is a choice of the product only and is never a plugin wide setting.
+
+### Changed
+
+- A repeated create that finds the server of an earlier attempt now says the root password is lost
+  (`VirtualServerInstance.PasswordUnknown`), so the host offers a root password reset.
+- The plugin is built on `Hostpanel.Sdk` 3.11.0, pinned as `[3.11.0]`, and needs a host from 0.8.0 (`minHostVersion`).
+- A server record carries `backup_window` now, which tells the plugin whether the backup is switched on.
+
+### Not included
+
+- The backup interface (capability `virtualServerBackups`) is not declared. The SDK contract does not accept
+  `NotSupported` for the creation and the deletion of a backup, so the plugin ships only the product option that switches
+  the automatic backup on. Making a backup image on demand needs a server whose backup is on, so a full implementation
+  is possible in a later release.
+- The firewall interface (capability `virtualServerFirewall`) is not declared yet. A Hetzner firewall with no rule blocks
+  all inbound traffic, so an empty set of rules cannot be a firewall with no rules and needs its own removal flow.
+
 ## [1.1.0] - 2026-11-20
 
 ### Added

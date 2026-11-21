@@ -110,6 +110,38 @@ public interface IHetznerApi
     /// <returns>The root password the platform generated, or the refusal.</returns>
     Task<HetznerResult<HetznerRootPassword>> ResetPasswordAsync(long id, CancellationToken ct);
 
+    /// <summary>Lists the snapshots that belong to a service, every one once.</summary>
+    /// <param name="serviceId">The host's id of the service, which the snapshots carry as a label.</param>
+    /// <param name="ct">Cancellation token.</param>
+    /// <returns>The snapshots, whatever their status.</returns>
+    Task<HetznerResult<IReadOnlyList<HetznerSnapshot>>> ListSnapshotsAsync(int serviceId, CancellationToken ct);
+
+    /// <summary>
+    /// Starts a snapshot of a server and returns at once, without waiting for it: a snapshot takes as long as the disk
+    /// is big, so the caller reads its status from the list.
+    /// </summary>
+    /// <param name="serverId">The platform's id of the server.</param>
+    /// <param name="name">The name the host chose; kept as the description of the image.</param>
+    /// <param name="serviceId">The host's id of the service, kept as a label of the image.</param>
+    /// <param name="ct">Cancellation token.</param>
+    /// <returns>Success once the platform took the request, or the refusal.</returns>
+    Task<HetznerResult> CreateSnapshotAsync(long serverId, string name, int serviceId, CancellationToken ct);
+
+    /// <summary>Deletes a snapshot.</summary>
+    /// <param name="imageId">The platform's id of the image.</param>
+    /// <param name="ct">Cancellation token.</param>
+    /// <returns>Success, or the refusal; <c>NotFound</c> when the project holds no such image.</returns>
+    Task<HetznerResult> DeleteSnapshotAsync(long imageId, CancellationToken ct);
+
+    /// <summary>
+    /// Switches the automatic daily backup of a server on and waits for it. The platform bills the backup, so the
+    /// caller asks only for a server that has none.
+    /// </summary>
+    /// <param name="id">The platform's id of the server.</param>
+    /// <param name="ct">Cancellation token.</param>
+    /// <returns>Success, or the refusal.</returns>
+    Task<HetznerResult> EnableBackupAsync(long id, CancellationToken ct);
+
     /// <summary>Opens a console session.</summary>
     /// <param name="id">The platform's id of the server.</param>
     /// <param name="ct">Cancellation token.</param>

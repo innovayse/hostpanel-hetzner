@@ -51,6 +51,18 @@ public static class HetznerOperations
     /// <summary>Opens a console session.</summary>
     public const string RequestConsole = "request console";
 
+    /// <summary>Reads the snapshots of a service.</summary>
+    public const string ListSnapshots = "list snapshots";
+
+    /// <summary>Makes a snapshot of a server.</summary>
+    public const string CreateSnapshot = "create snapshot";
+
+    /// <summary>Deletes a snapshot.</summary>
+    public const string DeleteSnapshot = "delete snapshot";
+
+    /// <summary>Switches the automatic daily backup on.</summary>
+    public const string EnableBackup = "enable backup";
+
     /// <summary>Reads an action while waiting for it.</summary>
     public const string GetAction = "get action";
 }

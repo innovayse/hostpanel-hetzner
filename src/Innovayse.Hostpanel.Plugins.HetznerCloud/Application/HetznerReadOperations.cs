@@ -82,7 +82,8 @@ internal sealed class HetznerReadOperations
     /// <param name="service">The service and its server.</param>
     /// <param name="ct">Cancellation token.</param>
     /// <returns>
-    /// The console address, which is a secret, <c>AccessDenied</c> for a suspended server, or <c>NotFound</c>.
+    /// The console address, which is a secret, with the moment it stops working, <c>AccessDenied</c> for a suspended
+    /// server, or <c>NotFound</c>.
     /// </returns>
     public async Task<ValueResult<VirtualServerConsole, PanelRefusalReason>> ConsoleAsync(
         IHetznerApi api,
@@ -107,7 +108,7 @@ internal sealed class HetznerReadOperations
             return HetznerServerAccess.ValueFor<VirtualServerConsole>(failure);
         }
 
-        var session = new VirtualServerConsole(console.Value.Url, null);
+        var session = new VirtualServerConsole(console.Value.Url, _time.GetUtcNow() + HetznerConsole.Lifetime);
         return ValueResult<VirtualServerConsole, PanelRefusalReason>.Done(session);
     }
 

@@ -48,8 +48,9 @@ public sealed class PluginManifestTests
     }
 
     /// <summary>
-    /// The manifest promises the virtual server and the listing capabilities, and lists a well formed server module, as
-    /// the host requires.
+    /// The manifest promises the virtual server, listing, snapshot and console capabilities, and lists a well formed
+    /// server module, as the host requires. The backups of a product are an option of the create, not an interface, so
+    /// the backup capability is not declared.
     /// </summary>
     [Fact]
     public void Manifest_DeclaresTheVirtualServerCapabilitiesAndAServerModule()
@@ -57,7 +58,13 @@ public sealed class PluginManifestTests
         var manifest = Load();
 
         Assert.Equal(
-            new[] { PluginCapabilities.VirtualServer, PluginCapabilities.VirtualServerList },
+            new[]
+            {
+                PluginCapabilities.VirtualServer,
+                PluginCapabilities.VirtualServerList,
+                PluginCapabilities.VirtualServerSnapshots,
+                PluginCapabilities.VirtualServerConsole,
+            },
             manifest.Capabilities.ToArray());
         Assert.Equal(new[] { "hetzner-cloud" }, manifest.ServerModules.ToArray());
         Assert.Empty(PluginServerModules.Validate(manifest.ServerModules));
@@ -75,6 +82,9 @@ public sealed class PluginManifestTests
         Assert.Equal(typeof(HetznerCloudProvisioningProvider), type);
         Assert.True(typeof(IVirtualServerPlugin).IsAssignableFrom(type));
         Assert.True(typeof(IVirtualServerListPlugin).IsAssignableFrom(type));
+        Assert.True(typeof(IVirtualServerSnapshotPlugin).IsAssignableFrom(type));
+        Assert.False(typeof(IVirtualServerBackupPlugin).IsAssignableFrom(type));
+        Assert.False(typeof(IVirtualServerFirewallPlugin).IsAssignableFrom(type));
         Assert.True(typeof(IProvisioningPlugin).IsAssignableFrom(type));
         Assert.False(typeof(IProvisioningPanelPlugin).IsAssignableFrom(type));
     }

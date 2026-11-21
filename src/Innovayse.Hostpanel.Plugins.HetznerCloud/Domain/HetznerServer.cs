@@ -27,6 +27,9 @@ namespace Innovayse.Hostpanel.Plugins.HetznerCloud.Domain;
 /// <param name="IncludedTrafficBytes">
 /// The outgoing traffic the plan includes in bytes, or <see langword="null"/> when the platform does not say.
 /// </param>
+/// <param name="BackupsEnabled">
+/// Whether the automatic daily backup is switched on; <see langword="false"/> when the platform does not say.
+/// </param>
 public sealed record HetznerServer(
     long Id,
     string Name,
@@ -38,7 +41,8 @@ public sealed record HetznerServer(
     long? MemoryBytes,
     long? DiskBytes,
     long? OutgoingTrafficBytes,
-    long? IncludedTrafficBytes)
+    long? IncludedTrafficBytes,
+    bool BackupsEnabled = false)
 {
     /// <summary>Gets the provisioning reference of the server: its id as decimal text.</summary>
     public string Reference => Id.ToString(CultureInfo.InvariantCulture);

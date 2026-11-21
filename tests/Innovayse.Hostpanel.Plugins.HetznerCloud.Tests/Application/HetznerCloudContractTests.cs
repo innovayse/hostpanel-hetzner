@@ -32,6 +32,20 @@ public sealed class HetznerCloudContractTests
             first.Value!.ProvisioningRef);
     }
 
+    /// <summary>A create that finds the server of an earlier attempt reports the root password as lost.</summary>
+    [Fact]
+    public async Task Create_OfAnEarlierAttempt_ReportsTheLostPassword()
+    {
+        Harness.Cloud.AddServer("web-0142", serviceId: ProviderHarness.ServiceId);
+
+        var instance = await VirtualServerContract.AssertLostPasswordIsReportedAsync(
+            Harness.Provider,
+            ProviderHarness.Create(),
+            CancellationToken.None);
+
+        Assert.Null(instance.GeneratedPassword);
+    }
+
     /// <summary>A repeated start starts once.</summary>
     [Fact]
     public async Task Start_Repeated_StartsOnce()

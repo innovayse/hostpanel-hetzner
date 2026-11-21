@@ -13,10 +13,10 @@ public static class HetznerLabels
     /// <summary>The label key that holds the id of the service the server was created for.</summary>
     public const string ServiceKey = "hostpanel-service";
 
-    /// <summary>Builds the labels a new server is created with.</summary>
+    /// <summary>Builds the labels a resource of the service is created with: a new server or a snapshot.</summary>
     /// <param name="serviceId">The host's id of the service.</param>
     /// <returns>The labels.</returns>
-    public static IReadOnlyDictionary<string, string> ForNewServer(int serviceId)
+    public static IReadOnlyDictionary<string, string> ForService(int serviceId)
     {
         return new Dictionary<string, string> { [ServiceKey] = serviceId.ToString(CultureInfo.InvariantCulture) };
     }

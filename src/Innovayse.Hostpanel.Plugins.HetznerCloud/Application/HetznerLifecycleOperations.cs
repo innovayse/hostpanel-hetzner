@@ -48,7 +48,8 @@ internal sealed class HetznerLifecycleOperations
     /// server.
     /// </returns>
     /// <exception cref="HetznerApiException">
-    /// The earlier attempt is still being created, so the host retries when it has settled.
+    /// The earlier attempt is still being created, or the backup the product asks for could not be switched on, so the
+    /// host retries.
     /// </exception>
     public async Task<ValueResult<VirtualServerInstance, PanelRefusalReason>> CreateAsync(
         IHetznerApi api,
@@ -84,7 +85,7 @@ internal sealed class HetznerLifecycleOperations
         var existing = await api.FindServerByNameAsync(context.Name, ct);
         if (existing.Failure is not { } lookup)
         {
-            return EarlierAttempt(existing.Value, context.Service.ServiceId);
+            return await EarlierAttemptAsync(api, existing.Value, context.Service.ServiceId, settings, ct);
         }
 
         if (lookup != HetznerFailure.NotFound)
@@ -114,11 +115,12 @@ internal sealed class HetznerLifecycleOperations
         var created = await api.CreateServerAsync(newServer, ct);
         if (created.Failure is { } failure)
         {
-            return await RefusedCreateAsync(api, context, failure, ct);
+            return await RefusedCreateAsync(api, context, settings, failure, ct);
         }
 
         _logger.LogInformation("Hetzner Cloud server created for service {ServiceId}.", context.Service.ServiceId);
         var server = created.Value.Server;
+        await EnsureBackupsAsync(api, server, settings, ct);
         var instance = new VirtualServerInstance(
             server.Reference,
             server.Ipv4Address,
@@ -341,18 +343,28 @@ internal sealed class HetznerLifecycleOperations
     /// <summary>
     /// Answers a create that found a server under its name: the earlier attempt of the same service, or a stranger's
     /// server. The earlier attempt is answered only once it has settled, because a server that is still being created
-    /// has no address yet and its create may still fail.
+    /// has no address yet and its create may still fail. The backup the product asks for is switched on here as well
+    /// when the earlier attempt was cut off before it did, so a repeat ends in the same state as the first call.
     /// </summary>
+    /// <param name="api">The client of the project.</param>
     /// <param name="server">The server that holds the name.</param>
     /// <param name="serviceId">The host's id of the service that asks.</param>
+    /// <param name="settings">What the server is to be created with.</param>
+    /// <param name="ct">Cancellation token.</param>
     /// <returns>
     /// <c>AlreadyApplied</c> with the server's reference for the same service, otherwise <c>NameInvalid</c>. The root
-    /// password is never available again, so it is not part of the answer.
+    /// password is never available again, so it is not part of the answer and the instance says it is lost
+    /// (<see cref="VirtualServerInstance.PasswordUnknown"/>), which makes the host offer a root password reset.
     /// </returns>
-    /// <exception cref="HetznerApiException">The earlier attempt is still being created.</exception>
-    private static ValueResult<VirtualServerInstance, PanelRefusalReason> EarlierAttempt(
+    /// <exception cref="HetznerApiException">
+    /// The earlier attempt is still being created, or the backup the product asks for could not be switched on.
+    /// </exception>
+    private static async Task<ValueResult<VirtualServerInstance, PanelRefusalReason>> EarlierAttemptAsync(
+        IHetznerApi api,
         HetznerServer server,
-        int serviceId)
+        int serviceId,
+        HetznerSettings settings,
+        CancellationToken ct)
     {
         if (!HetznerLabels.IsOwnedBy(server.Labels, serviceId))
         {
@@ -360,7 +372,11 @@ internal sealed class HetznerLifecycleOperations
         }
 
         HetznerServerAccess.RequireSettled(server);
-        var instance = new VirtualServerInstance(server.Reference, server.Ipv4Address, server.Ipv6Address, null);
+        await EnsureBackupsAsync(api, server, settings, ct);
+        var instance = new VirtualServerInstance(server.Reference, server.Ipv4Address, server.Ipv6Address, null)
+        {
+            PasswordUnknown = true,
+        };
         return ValueResult<VirtualServerInstance, PanelRefusalReason>.AlreadyDone(instance);
     }
 
@@ -379,13 +395,17 @@ internal sealed class HetznerLifecycleOperations
     /// </summary>
     /// <param name="api">The client of the project.</param>
     /// <param name="context">The create.</param>
+    /// <param name="settings">What the server is to be created with.</param>
     /// <param name="failure">Why the platform refused.</param>
     /// <param name="ct">Cancellation token.</param>
     /// <returns>The earlier attempt, or the refusal.</returns>
-    /// <exception cref="HetznerApiException">The earlier attempt is still being created.</exception>
+    /// <exception cref="HetznerApiException">
+    /// The earlier attempt is still being created, or the backup the product asks for could not be switched on.
+    /// </exception>
     private static async Task<ValueResult<VirtualServerInstance, PanelRefusalReason>> RefusedCreateAsync(
         IHetznerApi api,
         VirtualServerCreateContext context,
+        HetznerSettings settings,
         HetznerFailure failure,
         CancellationToken ct)
     {
@@ -400,7 +420,40 @@ internal sealed class HetznerLifecycleOperations
             return Refused(PanelRefusalReason.NameInvalid);
         }
 
-        return EarlierAttempt(after.Value, context.Service.ServiceId);
+        return await EarlierAttemptAsync(api, after.Value, context.Service.ServiceId, settings, ct);
+    }
+
+    /// <summary>
+    /// Switches the automatic backup on for a server whose product asks for it and that has none yet. The platform's
+    /// create call has no member for it, so it is a call of its own after the server exists. A refusal is never a
+    /// final answer of the create, because that would leave a billed server with no service: it throws the exception
+    /// of an unfinished operation, so the host repeats the create, which finds the server of this service and tries
+    /// the backup again, and the root password is then reported as lost.
+    /// </summary>
+    /// <param name="api">The client of the project.</param>
+    /// <param name="server">The server, as it was read or created.</param>
+    /// <param name="settings">What the server is to be created with.</param>
+    /// <param name="ct">Cancellation token.</param>
+    /// <returns>A task that ends when the backup is on or was not asked for.</returns>
+    /// <exception cref="HetznerApiException">
+    /// The platform refused the backup or answered something that leaves the outcome unknown.
+    /// </exception>
+    private static async Task EnsureBackupsAsync(
+        IHetznerApi api,
+        HetznerServer server,
+        HetznerSettings settings,
+        CancellationToken ct)
+    {
+        if (!settings.Backups || server.BackupsEnabled)
+        {
+            return;
+        }
+
+        var enabled = await api.EnableBackupAsync(server.Id, ct);
+        if (enabled.Failure is not null)
+        {
+            throw new HetznerApiException(HetznerApiProblem.ActionFailed, "the backup could not be switched on");
+        }
     }
 
     /// <summary>

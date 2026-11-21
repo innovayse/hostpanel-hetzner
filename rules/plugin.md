@@ -30,8 +30,9 @@ creates the plugin and the plugin has to compose itself. `Architecture/LayerDepe
 ## The manifest (`plugin.json`)
 
 - `id` is the plugin id: lower case, digits and single hyphens, never changed after release.
-- `author` is `Innovayse`. `type` is `Provisioning`. `capabilities` lists `virtualServer` and `virtualServerList`, the two
-  interfaces the provider implements. `serverModules` lists the module ids the plugin serves.
+- `author` is `Innovayse`. `type` is `Provisioning`. `capabilities` lists `virtualServer`, `virtualServerList` and
+  `virtualServerSnapshots`, the three interfaces the provider implements, and `virtualServerConsole`, the promise that the
+  console call is supported. `serverModules` lists the module ids the plugin serves.
 - `entryPoint` is the full name of the provider class and must be updated if the class moves.
 - `version` equals `<Version>` in the project file and the release tag, without the `v`.
 

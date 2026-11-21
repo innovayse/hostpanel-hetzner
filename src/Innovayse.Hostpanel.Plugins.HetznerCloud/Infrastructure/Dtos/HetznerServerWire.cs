@@ -12,6 +12,9 @@ namespace Innovayse.Hostpanel.Plugins.HetznerCloud.Infrastructure.Dtos;
 /// <param name="PrimaryDiskSize">The size of the primary disk in gigabytes.</param>
 /// <param name="OutgoingTraffic">The outgoing traffic of the current period in bytes.</param>
 /// <param name="IncludedTraffic">The outgoing traffic the plan includes in bytes.</param>
+/// <param name="BackupWindow">
+/// The time window of the daily backup, or <see langword="null"/> when the automatic backup is not switched on.
+/// </param>
 internal sealed record HetznerServerWire(
     [property: JsonPropertyName("id")] long Id,
     [property: JsonPropertyName("name")] string? Name,
@@ -21,4 +24,5 @@ internal sealed record HetznerServerWire(
     [property: JsonPropertyName("public_net")] HetznerPublicNetWire? PublicNet,
     [property: JsonPropertyName("primary_disk_size")] double? PrimaryDiskSize,
     [property: JsonPropertyName("outgoing_traffic")] long? OutgoingTraffic,
-    [property: JsonPropertyName("included_traffic")] long? IncludedTraffic);
+    [property: JsonPropertyName("included_traffic")] long? IncludedTraffic,
+    [property: JsonPropertyName("backup_window")] string? BackupWindow);

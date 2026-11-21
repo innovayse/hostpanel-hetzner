@@ -143,13 +143,15 @@ internal sealed class ProviderHarness
     /// <param name="image">The image id.</param>
     /// <param name="sshKey">An SSH public key, or <see langword="null"/> for none.</param>
     /// <param name="server">The server record the create carries, or <see langword="null"/> for the sample one.</param>
+    /// <param name="options">The product options the create carries, or <see langword="null"/> for none.</param>
     /// <returns>The context.</returns>
     public static VirtualServerCreateContext Create(
         string name = "web-0142",
         string plan = "cx22",
         string image = "ubuntu-24.04",
         string? sshKey = null,
-        PanelServerConnection? server = null)
+        PanelServerConnection? server = null,
+        IReadOnlyDictionary<string, string>? options = null)
     {
         return new VirtualServerCreateContext(
             server ?? Server(),
@@ -159,6 +161,9 @@ internal sealed class ProviderHarness
             image,
             name,
             SamplePassword,
-            sshKey);
+            sshKey)
+        {
+            ProductOptions = options,
+        };
     }
 }

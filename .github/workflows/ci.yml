@@ -57,7 +57,7 @@ jobs:
           cp "$PROJECT_DIR/plugin.json" dist/hetzner-cloud/
           cp CHANGELOG.md dist/hetzner-cloud/
           mkdir -p dist/hetzner-cloud/assets
-          cp "$PROJECT_DIR/assets/icon.svg" dist/hetzner-cloud/assets/
+          cp "$PROJECT_DIR/assets/icon.png" dist/hetzner-cloud/assets/
           mkdir -p dist/hetzner-cloud/screenshots
           cp screenshots/*.webp dist/hetzner-cloud/screenshots/
           count=$(find dist/hetzner-cloud -type f | wc -l)

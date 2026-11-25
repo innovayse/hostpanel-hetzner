@@ -154,16 +154,16 @@ dotnet build -p:NuGetAudit=false
 dotnet test --no-build
 ```
 
-The marketplace pictures in `screenshots/` are rendered from the SVG sources in `design/`, which embed `assets/icon.svg`.
+The marketplace pictures in `screenshots/` are rendered from the SVG sources in `design/`, which carry their own copy of the wide logo.
 
 Read `rules/` before changing anything. Releases are described in `rules/plugin.md`.
 
 ## Brand assets
 
-The Hetzner name and logo belong to their owner and are used here only to identify the integration. The logo comes from the
-Hetzner website (https://www.hetzner.com/, the logo in the page header). Hetzner publishes no separate press kit page with
-downloadable logo files, so the header logo is the official file that was available.
+The Hetzner name and logo belong to their owner and are used here only to identify the integration. The icon is the
+square app icon that the Hetzner website (https://www.hetzner.com/) serves. Hetzner publishes no separate press kit page
+with downloadable logo files, so the icon of its own site is the official file that was available.
 
-- `src/Innovayse.Hostpanel.Plugins.HetznerCloud/assets/icon.svg` is that header SVG, with its paths, style and colour unchanged.
-  Only `role="img"` was added and the `<title>` was set to `Hetzner`.
+- `src/Innovayse.Hostpanel.Plugins.HetznerCloud/assets/icon.png` is that app icon, unchanged. The listing shows it small
+  and on dark backgrounds, where a wide wordmark is not readable.
 - The cover and the screenshots show the logo in its own red on a light ground, with clear space around it, at 1600 by 1000.

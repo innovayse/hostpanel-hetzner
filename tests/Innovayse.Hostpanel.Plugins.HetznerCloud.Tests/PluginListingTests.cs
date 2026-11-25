@@ -1,5 +1,3 @@
-using System.Security.Cryptography;
-using System.Text;
 using System.Text.RegularExpressions;
 using Innovayse.Hostpanel.Plugins.HetznerCloud.Tests.Support;
 
@@ -21,6 +19,12 @@ public sealed partial class PluginListingTests
     /// <summary>The largest side of a screenshot the marketplace accepts, in pixels.</summary>
     private const int MaxSidePixels = 8000;
 
+    /// <summary>The smallest side of the plugin icon, in pixels.</summary>
+    private const int MinIconSidePixels = 32;
+
+    /// <summary>The largest plugin icon the marketplace accepts, in bytes (256 KiB).</summary>
+    private const int MaxIconBytes = 256 * 1024;
+
     /// <summary>The width every picture in the package is drawn at, in pixels.</summary>
     private const int ExpectedWidth = 1600;
 
@@ -29,17 +33,6 @@ public sealed partial class PluginListingTests
 
     /// <summary>The cover file name.</summary>
     private const string CoverFile = "hetzner-cloud-cover.webp";
-
-    /// <summary>
-    /// The SHA-256 hash of the <c>d</c> attributes of the seven paths of the header logo, in file order, joined by a
-    /// line feed.
-    /// </summary>
-    private const string HeaderLogoPathHash = "921d970e14f54675bf6bae523d1340c8cc7bc50aea17f71faa7f990525f1d12d";
-
-    /// <summary>The <c>d</c> attribute of a path element: its drawing data.</summary>
-    /// <returns>The pattern; the data is its first group.</returns>
-    [GeneratedRegex("<path [^>]*?\\sd=\"([^\"]*)\"", RegexOptions.CultureInvariant)]
-    private static partial Regex PathDataPattern();
 
     /// <summary>A tag: 2 to 30 lowercase letters, digits or hyphens.</summary>
     /// <returns>The pattern.</returns>
@@ -119,35 +112,21 @@ public sealed partial class PluginListingTests
     }
 
     /// <summary>
-    /// The icon the manifest names exists, is an SVG and carries a title, so the marketplace and the host can show it.
+    /// The icon the manifest names is Hetzner's official app icon: a PNG file that is square, at least 32 pixels a side
+    /// and small enough for the marketplace, so it stays readable at small sizes and on dark backgrounds.
     /// </summary>
     [Fact]
-    public void Icon_ExistsAsATitledSvg()
+    public void Icon_IsTheOfficialSquareAppIconAsAPng()
     {
-        var path = RepositoryFiles.ProjectPath("assets", "icon.svg");
+        using var manifest = RepositoryFiles.ReadManifest();
+        var icon = manifest.RootElement.GetProperty("icon").GetString();
 
-        Assert.True(File.Exists(path));
-        var text = File.ReadAllText(path);
-        Assert.Contains("<svg", text, StringComparison.Ordinal);
-        Assert.Contains("<title>Hetzner</title>", text, StringComparison.Ordinal);
-    }
-
-    /// <summary>
-    /// The icon is the logo from the Hetzner website header: its seven letter paths drawn exactly as the website draws
-    /// them, its official red, and nothing added but the role and the title. The path data is pinned by its SHA-256
-    /// hash, so a redrawn or a hand edited letter fails here.
-    /// </summary>
-    [Fact]
-    public void Icon_IsTheHeaderLogoWithOnlyARoleAndATitle()
-    {
-        var text = File.ReadAllText(RepositoryFiles.ProjectPath("assets", "icon.svg"));
-        var pathData = PathDataPattern().Matches(text).Select(match => match.Groups[1].Value).ToList();
-        var hash = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(string.Join('\n', pathData))));
-
-        Assert.Equal(7, pathData.Count);
-        Assert.Equal(HeaderLogoPathHash, hash, ignoreCase: true);
-        Assert.Contains(".cls-1{fill:#d50c2d;}", text, StringComparison.Ordinal);
-        Assert.Contains("viewBox=\"0 0 181.42 22.24\"", text, StringComparison.Ordinal);
-        Assert.Contains("role=\"img\"", text, StringComparison.Ordinal);
+        Assert.Equal("assets/icon.png", icon);
+        var bytes = File.ReadAllBytes(RepositoryFiles.ProjectPath("assets", "icon.png"));
+        var size = RepositoryFiles.PngSize(bytes);
+        Assert.NotNull(size);
+        Assert.Equal(size.Value.Width, size.Value.Height);
+        Assert.InRange(size.Value.Width, MinIconSidePixels, MaxSidePixels);
+        Assert.True(bytes.Length <= MaxIconBytes, "The icon must be at most 256 KiB.");
     }
 }

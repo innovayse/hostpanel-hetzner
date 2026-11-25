@@ -76,10 +76,10 @@ public sealed class ReleaseMetadataTests
 
         Assert.NotNull(minimum);
         Assert.Matches(StrictVersion, minimum!);
-        var knowsTheSdkCapabilities = Version.Parse(minimum!) >= new Version(0, 8, 0);
+        var knowsTheSdkCapabilities = Version.Parse(minimum!) >= new Version(0, 10, 0);
         Assert.True(
             knowsTheSdkCapabilities,
-            "The snapshot and console capabilities of the SDK 3.11.0 need a host from 0.8.0.");
+            "The snapshot and console capabilities of the SDK 3.11.0 need a host from 0.10.0.");
         if (maximum is not null)
         {
             Assert.Matches(StrictVersion, maximum);

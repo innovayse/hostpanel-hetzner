@@ -8,7 +8,7 @@ and published by Innovayse. It is an external plugin: a separate .NET class libr
 `Hostpanel.Sdk` package and implements `IVirtualServerPlugin`, `IVirtualServerListPlugin` and `IVirtualServerSnapshotPlugin`.
 
 - Plugin id: `hetzner-cloud`, type `Provisioning`, capabilities `virtualServer`, `virtualServerList`,
-  `virtualServerSnapshots` and `virtualServerConsole`, server module `hetzner-cloud`, manifest version 2, host 0.8.0 or newer.
+  `virtualServerSnapshots` and `virtualServerConsole`, server module `hetzner-cloud`, manifest version 2, host 0.10.0 or newer.
 - SDK: `Hostpanel.Sdk` **3.11.0** from nuget.org, pinned in `Directory.Packages.props`.
 - Target: `net8.0`.
 - License: proprietary, all rights reserved by Innovayse (see `LICENSE`).

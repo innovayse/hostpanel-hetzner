@@ -2,7 +2,7 @@
   <PropertyGroup>
     <AssemblyName>Innovayse.Hostpanel.Plugins.HetznerCloud</AssemblyName>
     <RootNamespace>Innovayse.Hostpanel.Plugins.HetznerCloud</RootNamespace>
-    <Version>1.2.1</Version>
+    <Version>1.2.2</Version>
     <Description>Hetzner Cloud virtual server plugin for Hostpanel: servers, plans, images, power, rebuild, console, snapshots, usage and listing.</Description>
   </PropertyGroup>
 

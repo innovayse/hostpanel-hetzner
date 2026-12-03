@@ -64,8 +64,8 @@ public sealed class ReleaseMetadataTests
     }
 
     /// <summary>
-    /// The host range starts at a strict version that is a host which knows the capabilities of the SDK 3.11.0 the
-    /// plugin declares, and an upper bound, when there is one, is a strict version that is not below it.
+    /// The host range starts at a strict version that is the first host that ships the SDK 3.19.0 the
+    /// plugin is built on, and an upper bound, when there is one, is a strict version that is not below it.
     /// </summary>
     [Fact]
     public void Manifest_DeclaresAStrictHostVersionRange()
@@ -76,10 +76,11 @@ public sealed class ReleaseMetadataTests
 
         Assert.NotNull(minimum);
         Assert.Matches(StrictVersion, minimum!);
-        var knowsTheSdkCapabilities = Version.Parse(minimum!) >= new Version(0, 10, 0);
+        var knowsTheSdkCapabilities = Version.Parse(minimum!) >= new Version(0, 12, 0);
         Assert.True(
             knowsTheSdkCapabilities,
-            "The snapshot and console capabilities of the SDK 3.11.0 need a host from 0.10.0.");
+            "SDK 3.19.0 is first shipped by host 0.12.0.");
+        Assert.Equal("3.19.0", Text(manifest, "sdkPackageVersion"));
         if (maximum is not null)
         {
             Assert.Matches(StrictVersion, maximum);

@@ -6,6 +6,13 @@ All notable changes to this plugin are documented here. The format follows
 
 ## [Unreleased]
 
+## [1.3.0] - 2026-12-03
+
+### Changed
+
+- The plugin is built on `Hostpanel.Sdk` 3.19.0 from nuget.org, pinned as `[3.19.0]`, and `plugin.json` names it in `sdkPackageVersion`.
+- The minimum Hostpanel version is now 0.12.0, the first host that ships SDK 3.19.0.
+
 ## [1.2.2] - 2026-11-25
 
 ### Fixed

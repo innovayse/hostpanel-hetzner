@@ -34,6 +34,7 @@ creates the plugin and the plugin has to compose itself. `Architecture/LayerDepe
   `virtualServerSnapshots`, the three interfaces the provider implements, and `virtualServerConsole`, the promise that the
   console call is supported. `serverModules` lists the module ids the plugin serves.
 - `entryPoint` is the full name of the provider class and must be updated if the class moves.
+- `minHostVersion` is the first host release that ships the pinned SDK (SDK 3.19.0 is first shipped by host 0.12.0); it is a host version, never an SDK version. `sdkPackageVersion` names the pinned package (3.19.0) and equals the pin in `Directory.Packages.props`.
 - `version` equals `<Version>` in the project file and the release tag, without the `v`.
 
 ## What a plugin may and may not do

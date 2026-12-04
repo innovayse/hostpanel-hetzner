@@ -1,0 +1,2 @@
+# gitleaks false positives, reviewed: test fixtures with synthetic or documented sample values, PEM marker strings, format samples and character alphabets. No live credential.
+abbc50ce384dc8b797134a174817505e42ec1948:tests/Innovayse.Hostpanel.Plugins.HetznerCloud.Tests/Support/FakeHetznerCloud.cs:generic-api-key:19
